@@ -30,6 +30,12 @@ const errors: Record<string, string> = {
   COMMENTS_DISABLED: '全站评论已关闭，暂时无法执行此操作。',
   ZONE_EXPIRED: '此禁钓提醒已过期，请核实有效期。',
   NO_CHANGES: '内容没有变化。',
+  SPOT_LOCATION_PROHIBITED: '此处已被标记为禁钓，请重新选择水域。',
+  PHONE_CONFIRMATION_REQUIRED: '请先在移动端完成手机号验证。',
+  POST_LOCATION_REQUIRED: '请选择出钓位置。',
+  COMPOSITION_EMPTY: '请填写正文或上传附件。',
+  EDIT_CONFLICT: '内容已在其他设备修改，请关闭并重新打开。',
+  EDIT_REQUEST_REUSED: '提交内容已变更，请核对列表后重新发起。',
   INVALID_INPUT: '请核对输入内容，再试一次。',
   RATE_LIMIT: '操作过于频繁，请稍后再试。',
   invalid_credentials: '账号或密码不正确，请重新输入。',
@@ -54,7 +60,15 @@ export function feedback(error: unknown, fallback = '请求未完成，请检查
   return error instanceof FishingError ? error.message : fallback
 }
 export async function rpc(
-  name: 'fishing_admin' | 'fishing_moderation' | 'fishing_reports' | 'fishing_zones_write',
+  name:
+    | 'fishing_admin'
+    | 'fishing_read'
+    | 'fishing_write'
+    | 'fishing_spot_community'
+    | 'fishing_zone_feedback'
+    | 'fishing_moderation'
+    | 'fishing_reports'
+    | 'fishing_zones_write',
   action: string,
   payload: Record<string, unknown> = {}
 ): Promise<unknown> {

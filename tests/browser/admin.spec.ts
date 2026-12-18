@@ -73,6 +73,9 @@ async function intercept(page: Page, role: 'owner' | 'moderator' | 'member' = 'o
     deleted: false,
     pictureMissing: false,
     brokenPortrait: false,
+    authored: false,
+    blocked: false,
+    uploadFailure: false,
     sms: false
   }
   const all = { enabled: true, read: true, write: true, reply: true }
@@ -192,10 +195,122 @@ async function intercept(page: Page, role: 'owner' | 'moderator' | 'member' = 'o
           name: '国际化范围',
           editable: false,
           options: [{ ...option('简体中文', 0), value: '1' }]
-        }
+        },
+        ...Object.entries({
+          audience: [
+            ['public', '公开'],
+            ['private', '仅自己']
+          ],
+          fishingBait: [['红虫', '红虫']],
+          fishingAdditive: [['果酸', '果酸']],
+          experienceTopic: [['装备', '装备']],
+          waterType: [
+            ['自然水域', '自然水域'],
+            ['人工水域', '人工水域']
+          ],
+          postKind: [
+            ['catch', '晒渔获'],
+            ['experience', '分享心得']
+          ],
+          spotFee: [
+            ['未核实', '未核实'],
+            ['免费', '免费']
+          ],
+          fishSpecies: [['鲫鱼', '鲫鱼']],
+          fishingStatus: [
+            ['allowed', '可以垂钓'],
+            ['prohibited', '禁止垂钓']
+          ],
+          weightUnit: [
+            ['kg', '公斤'],
+            ['jin', '斤']
+          ],
+          zoneFeedback: [
+            ['can_fish', '可以垂钓'],
+            ['cannot_fish', '仍需禁钓']
+          ],
+          mapSearchScope: [
+            ['water', '水域'],
+            ['all', '全部地点']
+          ]
+        }).map(([code, opts]) => ({
+          code,
+          name: code,
+          directory: '测试选项',
+          editable: false,
+          options: opts.map(([value, label], i) => ({ ...option(label, i), value }))
+        }))
       ])
     }
+    if (u.pathname.endsWith('/media-upload')) {
+      const body = req.postDataBuffer()
+      if (!body?.includes('name="file"')) return send({}, 400)
+      const clip = body.includes('name="kind"')
+      if (state.uploadFailure && clip) return send({}, 503)
+      return send({ id: clip ? who : row.id, kind: clip ? 'video' : 'image' })
+    }
     const data = req.postDataJSON()
+    if (u.pathname.endsWith('/amap')) {
+      if (data.action === 'search')
+        return send({
+          items: [{ name: '测试水库', address: '测试市', longitude: 120.14, latitude: 30.24 }]
+        })
+      if (data.action === 'region') return send({ city: '杭州市', district: '西湖区' })
+      if (data.action === 'shoreline')
+        return send({ water: { name: '测试水库', distance: 0, point: [120.14, 30.24] } })
+    }
+    if (u.pathname.endsWith('/fishing_spot_creation_check'))
+      return send({ blocked: state.blocked, sources: [] })
+    if (u.pathname.endsWith('/fishing_comment_access'))
+      return send({ ...all, enabled: state.comments })
+    if (
+      [
+        'save_post',
+        'save_spot',
+        'update_content',
+        'create_spot',
+        'comment',
+        'reaction',
+        'react',
+        'submit',
+        'vote',
+        'withdraw'
+      ].includes(data.action)
+    ) {
+      calls.push({ action: data.action, ...data.payload })
+      return send({ ok: true })
+    }
+    if (data.action === 'edit_content' && u.pathname.endsWith('/fishing_read')) {
+      const post = data.payload.type === 'post'
+      return send({
+        revision: 4,
+        publication: { status: 'published', audience: 'public' },
+        item: {
+          id: row.id,
+          audience: 'public',
+          name: '原名',
+          title: '渔获',
+          city: '杭州市',
+          body: '我的渔获',
+          kind: 'catch',
+          method: '台钓',
+          location_label: '测试水库',
+          location_longitude: 120.14,
+          location_latitude: 30.24,
+          longitude: 120.14,
+          latitude: 30.24,
+          precision: 'exact',
+          water_type: '自然水域',
+          fee_note: '免费',
+          observed_on: '2026-01-01',
+          occurred_on: '2026-01-01',
+          occurred_at: '2026-01-01T01:00:00Z',
+          media: post ? [{ path: 'portraits/post.png', kind: 'image', id: who }] : []
+        }
+      })
+    }
+    if (data.action === 'state')
+      return send({ version: 'v1', total: 3, can_fish: 1, mine: null, note: '' })
     if (data.action === 'comment_settings' || data.action === 'save_comments') {
       const p = data.payload
       if (role !== 'owner') return send({ message: 'FORBIDDEN' }, 403)
@@ -339,6 +454,30 @@ async function intercept(page: Page, role: 'owner' | 'moderator' | 'member' = 'o
               {
                 ...row,
                 state: status[s] || 'published',
+                own: state.authored,
+                revision: 3,
+                topic: ['comments', 'posts'].includes(s) ? 'post:' + row.id : 'spot:' + row.id,
+                photos: s === 'posts' ? 2 : 0,
+                videos: s === 'posts' ? 1 : 0,
+                likes: 12,
+                comments: 5,
+                water: ['spots', 'leads'].includes(s)
+                  ? {
+                      city: '杭州市',
+                      water_type: '自然水域',
+                      fee_note: '免费',
+                      species: '鲫鱼、鲤鱼',
+                      fishing_status: 'allowed',
+                      target: 'spot:' + row.id,
+                      rank: 2,
+                      rank_likes: 11,
+                      likes: 12,
+                      comments: 4,
+                      observed_on: '2026-12-17',
+                      tags: { quiet: true },
+                      distance_m: data.payload.origin ? 1200 : null
+                    }
+                  : undefined,
                 title: s === 'users' ? '测试钓友' : row.title
               }
             ]
@@ -410,6 +549,11 @@ async function login(page: Page, identifier = email, screenshot = false) {
   await page.getByPlaceholder('请输入密码').fill('fixture-only')
   await page.getByRole('button', { name: '登录', exact: true }).click()
 }
+async function chooseAction(page: Page, name: string) {
+  await page.locator('.el-table__row').first().getByRole('button', { name: '更多操作' }).hover()
+  await page.getByRole('menuitem', { name, exact: true }).click()
+}
+
 function switchControl(page: Page, name: string) {
   return page.locator('.el-switch').filter({ has: page.getByRole('switch', { name, exact: true }) })
 }
@@ -422,16 +566,29 @@ test('overview and all authorised sections, including moderation and privacy', a
   for (const [key, s] of Object.entries(sections)) {
     await page.goto('/#' + sectionPath(key))
     await expect(page.getByText(s.description, { exact: true })).toBeVisible()
-    const button = page.getByRole('button', { name: /^(查看|审核)$/ }).first()
+    const button = page.getByRole('button', { name: '查看', exact: true }).first()
     await expect(button).toBeVisible()
     await expect(page.locator('.art-button-table.is-label-visible')).toHaveCount(0)
+    const tour = page.getByText('知道了', { exact: true }).first()
+    if (await tour.isVisible()) await tour.click()
     await page.screenshot({ path: '.artifacts/section-' + key + '.png', animations: 'disabled' })
     await button.click()
     const drawer = page.locator('.el-drawer:visible').last()
-    await expect(drawer.getByRole('button', { name: '重新读取' })).toBeVisible()
+    await expect(drawer.locator('.el-descriptions').first()).toBeVisible()
+    await expect(drawer.getByRole('button', { name: '重新读取' })).toHaveCount(0)
+    await expect(
+      drawer.locator('.el-descriptions').last().locator('tbody > tr').first().locator('td')
+    ).toHaveCount(2)
+    await expect(drawer.locator('.el-select, textarea')).toHaveCount(0)
+    await expect(drawer.getByText('处理决定')).toHaveCount(0)
+    if (key === 'posts')
+      await page.screenshot({ path: '.artifacts/read-only.png', animations: 'disabled' })
     if (key === 'reports') {
       await expect(drawer.getByText('位置失效')).toBeVisible()
       await page.screenshot({ path: '.artifacts/report.png' })
+      await page.keyboard.press('Escape')
+      await expect(drawer).not.toBeVisible()
+      await chooseAction(page, '处理举报')
       await drawer.locator('.el-select').click()
       await page.getByRole('option', { name: '隐藏内容并结案' }).click()
       await drawer.locator('textarea').fill('已核实位置失效')
@@ -473,16 +630,16 @@ test('mobile handle, moderator scope, failed save and revoked session', async ({
   await expect(page.getByRole('button', { name: '开启全站评论' })).toHaveCount(0)
   await page.goto('/#/community/posts')
   await expect(page.getByText(sections.posts.description, { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '查看', exact: true }).first().click()
+  await chooseAction(page, '审核与处理')
   const drawer = page.locator('.el-drawer:visible').last()
   await drawer.locator('.el-select').click()
   await page.getByRole('option', { name: '隐藏内容', exact: true }).click()
   await drawer.locator('textarea').fill('冲突校验')
   state.conflict = true
   await drawer.getByRole('button', { name: '隐藏内容' }).click()
-  await expect(drawer.getByText(/内容或权限已经变化/)).toBeVisible()
+  await expect(drawer.getByText(/^内容或权限已经变化/)).toBeVisible()
   state.denied = true
-  await drawer.getByRole('button', { name: '重新读取' }).click()
+  await drawer.getByRole('button', { name: /重试|重新加载/ }).click()
   await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible()
   await expect(drawer).not.toBeVisible()
   expect(failures).toEqual([])
@@ -676,12 +833,10 @@ test('site owner manages accounts with Pro actions, confirmations and self prote
     expect(calls.at(-1)).toMatchObject({ decision, section: 'users', id: row.id, token: 'fresh' })
   }
   await more('永久删除账号')
-  const remove = dialog.getByRole('button', { name: '永久删除账号' })
-  await reason.fill('核对删除')
-  await dialog.getByPlaceholder(/请完整输入/).fill(actor.handle)
-  await expect(remove).toBeDisabled()
-  await dialog.getByPlaceholder(/请完整输入/).fill(row.handle)
-  await expect(remove).toBeEnabled()
+  const confirm = page.locator('.el-message-box:visible')
+  const remove = confirm.getByRole('button', { name: '确认永久删除' })
+  await expect(confirm).toContainText(row.handle)
+  await expect(confirm.locator('input:visible,textarea:visible')).toHaveCount(0)
   await page.screenshot({ path: '.artifacts/users-delete.png', animations: 'disabled' })
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(remove).toBeInViewport()
@@ -689,14 +844,10 @@ test('site owner manages accounts with Pro actions, confirmations and self prote
   await page.setViewportSize({ width: 1440, height: 900 })
   state.conflict = true
   await remove.click()
-  await expect(dialog.getByText(/内容或权限已经变化/)).toBeVisible()
-  await expect(remove).toBeDisabled()
-  await page.keyboard.press('Escape')
-  await expect(dialog).not.toBeVisible()
+  await expect(page.getByText(/内容或权限已经变化/).last()).toBeVisible()
+  await expect(confirm).not.toBeVisible()
   state.conflict = false
   await more('永久删除账号')
-  await reason.fill('重新核对')
-  await dialog.getByPlaceholder(/请完整输入/).fill(row.handle)
   await remove.click()
   await expect(target).toHaveCount(0)
   expect(calls.at(-1)).toMatchObject({
@@ -734,18 +885,23 @@ test('site owner can edit and delete comments and reports with fresh tokens and 
       token: 'fresh-content'
     })
     await record.getByRole('button', { name: '删除', exact: true }).click()
-    await reason.fill('重复提交')
-    const remove = dialog.getByRole('button', { name: '确认删除' })
-    await expect(remove).toBeDisabled()
-    await dialog.getByPlaceholder('请输入“删除”确认操作').fill('删除')
+    const box = page.locator('.el-message-box:visible')
+    await expect(box.locator('input:visible,textarea:visible')).toHaveCount(0)
+    await box.getByRole('button', { name: '取消' }).click()
+    await expect(box).not.toBeVisible()
+    expect(calls.at(-1)?.action).toBe('edit_content')
+    await record.getByRole('button', { name: '删除', exact: true }).click()
+    const remove = box.getByRole('button', { name: '确认删除' })
+    await expect(remove).toBeEnabled()
     await page.screenshot({ path: '.artifacts/delete-' + section + '.png', animations: 'disabled' })
     await remove.click()
-    await expect(dialog).not.toBeVisible()
+    await expect.poll(() => calls.at(-1)?.action).toBe('delete_content')
+    await expect(box).not.toBeVisible()
     expect(calls.at(-1)).toMatchObject({
       section,
       action: 'delete_content',
       confirmation: '删除',
-      reason: '重复提交'
+      reason: expect.stringContaining('确认删除')
     })
   }
   expect(failures).toEqual([])
@@ -778,7 +934,7 @@ test('owner can search users, explain grants and limit one account independently
     const section = 'users',
       decision = 'grant',
       option = '授予审核权限'
-    await page.getByRole('button', { name: '权限与发言限制', exact: true }).first().click()
+    await chooseAction(page, '权限与发言限制')
     const drawer = page.locator('.el-drawer:visible').last()
     await drawer.locator('.el-select').click()
     await page.getByRole('option', { name: option, exact: true }).click()
@@ -878,10 +1034,11 @@ test('workspace metrics, narrow drawer, recovery and account security', async ({
   const { state, failures } = await intercept(page)
   await login(page)
   await page.locator('.business-workspace-header__metric').filter({ hasText: '待处理举报' }).click()
-  await expect(page).toHaveURL(/reports.*pending/)
-  await page.getByRole('button', { name: '审核', exact: true }).first().click()
+  await expect(page).toHaveURL(/tab=reports/)
+  await expect(page).toHaveURL(/state=pending/)
+  await chooseAction(page, '处理举报')
   const drawer = page.locator('.art-drawer:visible').last()
-  await expect(drawer.locator('.art-descriptions')).toBeVisible()
+  await expect(drawer.locator('.art-descriptions').first()).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(drawer.getByRole('button', { name: '提交决定' })).toBeInViewport()
   await page.screenshot({ path: '.artifacts/report-phone.png', animations: 'disabled' })
@@ -1003,5 +1160,286 @@ test('Pro loader spans slow startup and session restore without covering the rea
   await expect(page.getByText('社区概况', { exact: true })).toBeVisible()
   await expect(loader).toHaveCount(0)
   await expect(page.locator('.art-global-loading:visible')).toHaveCount(0)
+  expect(failures).toEqual([])
+})
+
+// Supply map primitives in the browser. Network calls still exercise the Fishing adapters.
+async function mapFixture(page: Page) {
+  await page.addInitScript(() => {
+    class Overlay {
+      setPosition() {}
+    }
+    class Canvas {
+      constructor(el: HTMLElement) {
+        if (el instanceof HTMLElement) el.setAttribute('data-testid', 'water-map')
+      }
+      addControl() {}
+      on() {}
+      add() {}
+      resize() {}
+      destroy() {}
+      setCenter() {}
+      setZoomAndCenter() {}
+    }
+    Object.assign(window, {
+      AMap: {
+        Map: Canvas,
+        Marker: Overlay,
+        ToolBar: Overlay,
+        Scale: Overlay,
+        AutoComplete: Overlay,
+        PlaceSearch: Overlay,
+        Geocoder: Overlay,
+        DistrictSearch: Overlay,
+        Geolocation: class {
+          getCurrentPosition(cb: (status: string, data: unknown) => void) {
+            cb('complete', { position: { lng: 120, lat: 30 }, accuracy: 25 })
+          }
+        }
+      }
+    })
+  })
+}
+const picture = {
+  name: 'picture.png',
+  mimeType: 'image/png',
+  buffer: Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    'base64'
+  )
+}
+const video = { name: 'sample.mp4', mimeType: 'video/mp4', buffer: Buffer.from('mock-video') }
+async function pickPlace(page: Page) {
+  const dialog = page.locator('.art-dialog:visible').last()
+  const search = dialog.getByPlaceholder(/搜索湖泊|搜索城市/)
+  await search.fill('水库')
+  await search.press('Enter')
+  await dialog.getByRole('button', { name: /测试水库/ }).click()
+}
+test('publish posts and comments with uploads, retry and media removal', async ({ page }) => {
+  const { state, events, calls, failures } = await intercept(page)
+  state.comments = true
+  await mapFixture(page)
+  await login(page)
+  await expect(page.getByText('社区概况', { exact: true })).toBeVisible()
+  await page.goto('/#/community/posts')
+  const dialog = page.locator('.art-dialog:visible').last()
+  const upload = dialog.locator('input[type=file]')
+  await page.getByRole('button', { name: '发布动态' }).first().click()
+  await expect(dialog.getByText('晒渔获', { exact: true })).toBeVisible()
+  await pickPlace(page)
+  await expect(dialog.getByText(/杭州市 · 西湖区/)).toBeVisible()
+  await dialog.getByPlaceholder('填写正文或添加照片、视频').fill('测试鱼情')
+  await expect(upload).toHaveAttribute('accept', /video\/mp4/)
+  await upload.setInputFiles([picture, video])
+  await expect(dialog.getByText(/2\/9/)).toBeVisible()
+  await page.screenshot({ path: '.artifacts/post-create.png', animations: 'disabled' })
+  state.uploadFailure = true
+  const publish = dialog.getByRole('button', { name: '发布动态', exact: true })
+  await publish.click()
+  await expect(dialog.getByText(/第 2 个附件上传失败/).last()).toBeVisible()
+  expect(calls).toHaveLength(0)
+  state.uploadFailure = false
+  await publish.click()
+  await expect(dialog).not.toBeVisible()
+  expect(events.filter((t) => t.endsWith('/media-upload'))).toHaveLength(3)
+  expect(calls[0]).toMatchObject({
+    action: 'save_post',
+    kind: 'catch',
+    body: '测试鱼情',
+    location_label: '测试水库',
+    media: [{ id: row.id }, { id: who }]
+  })
+  await chooseAction(page, '发表评论')
+  await upload.setInputFiles([picture, video])
+  await dialog.getByRole('button', { name: '移除附件 1' }).click()
+  await dialog.getByRole('button', { name: '发表评论', exact: true }).click()
+  await expect(dialog).not.toBeVisible()
+  expect(calls[1]).toMatchObject({ action: 'comment', post_id: row.id, media: [{ id: who }] })
+  await chooseAction(page, '查看评论')
+  await expect(page).toHaveURL(/tab=comments/)
+  await expect(page.getByText('仅显示所选内容下的互动')).toBeVisible()
+  await chooseAction(page, '回复')
+  await dialog.locator('textarea').first().fill('测试回复')
+  await dialog.getByRole('button', { name: '回复评论' }).click()
+  await expect(dialog).not.toBeVisible()
+  expect(calls.at(-1)).toMatchObject({ action: 'comment', reply_to_id: row.id })
+  expect(failures).toEqual([])
+})
+test('water places, blocked point, dictionary fields, spot photos and discussion', async ({
+  page
+}) => {
+  const { state, calls, failures } = await intercept(page)
+  state.comments = true
+  await mapFixture(page)
+  await login(page)
+  await expect(page.getByText('社区概况', { exact: true })).toBeVisible()
+  await page.goto('/#/waters/spots')
+  await expect(page.getByText('可以垂钓').first()).toBeVisible()
+  // The map proxy needs the origin for JSONP, never the page path or query string.
+  await expect(page.locator('meta[name=referrer]')).toHaveAttribute('content', 'strict-origin')
+  await page.getByRole('button', { name: '显示距我' }).click()
+  await expect(page.getByText('约 1.2 公里', { exact: true }).first()).toBeVisible()
+  await page.getByRole('button', { name: '关闭距离' }).click()
+  await expect(page.getByText('约 1.2 公里', { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: '新增钓位' }).click()
+  const dialog = page.locator('.art-dialog:visible').last()
+  const upload = dialog.locator('input[type=file]')
+  const publish = dialog.getByRole('button', { name: '发布钓位', exact: true })
+  state.blocked = true
+  await pickPlace(page)
+  await expect(dialog.getByText(/此处位于禁钓范围/)).toBeVisible()
+  await expect(publish).toBeDisabled()
+  state.blocked = false
+  await pickPlace(page)
+  await expect(dialog.getByText(/已核对禁钓范围/)).toBeVisible()
+  await expect(upload).not.toHaveAttribute('accept', /video\/mp4/)
+  await upload.setInputFiles(picture)
+  await dialog.locator('.el-select').nth(2).click()
+  await page.getByRole('option', { name: '免费' }).click()
+  await page.screenshot({ path: '.artifacts/spot-create.png', animations: 'disabled' })
+  await publish.click()
+  await expect(dialog).not.toBeVisible()
+  expect(calls[0]).toMatchObject({
+    action: 'create_spot',
+    name: '测试水库',
+    water_type: '自然水域',
+    fee_note: '免费',
+    city: '杭州市',
+    media: [{ id: row.id }]
+  })
+  await chooseAction(page, '发起讨论')
+  await expect(upload).not.toHaveAttribute('accept', /video\/mp4/)
+  await upload.setInputFiles(picture)
+  await dialog.getByRole('button', { name: '发起讨论' }).click()
+  await expect(dialog).not.toBeVisible()
+  expect(calls.at(-1)).toMatchObject({
+    action: 'comment',
+    target: 'spot:' + row.id,
+    media: [{ id: row.id }]
+  })
+  await chooseAction(page, '点赞')
+  await expect.poll(() => calls.at(-1)?.action).toBe('react')
+  expect(failures).toEqual([])
+})
+
+test('own publication loads the mobile revision, preserves attachments and keeps private posts out of management', async ({
+  page
+}) => {
+  const { state, calls, failures } = await intercept(page)
+  state.authored = true
+  await mapFixture(page)
+  await login(page)
+  await expect(page.getByText('社区概况', { exact: true })).toBeVisible()
+  await page.goto('/#/community/posts')
+  await chooseAction(page, '修改我的动态')
+  const dialog = page.locator('.art-dialog:visible').last()
+  const body = dialog.getByPlaceholder('填写正文或添加照片、视频')
+  await expect(body).toHaveValue('我的渔获')
+  await expect(dialog.getByText(/1\/9/)).toBeVisible()
+  await body.fill('增加鱼情')
+  await dialog.locator('input[type=file]').setInputFiles(picture)
+  await dialog.getByRole('button', { name: '保存修改', exact: true }).click()
+  await expect(dialog).not.toBeVisible()
+  expect(calls[0]).toMatchObject({
+    action: 'update_content',
+    revision: 4,
+    id: row.id,
+    type: 'post',
+    audience: 'public',
+    body: '增加鱼情',
+    media: [{ id: who }, { id: row.id }]
+  })
+  await page.getByRole('button', { name: '发布动态', exact: true }).click()
+  await expect(dialog.getByText(/0\/9/)).toBeVisible()
+  await dialog.getByText('分享心得', { exact: true }).click()
+  await pickPlace(page)
+  await body.fill('仅存自己账号')
+  await dialog.locator('.el-select').first().click()
+  await page.getByRole('option', { name: '仅自己' }).click()
+  await expect(dialog.getByText(/不进入管理列表/)).toBeVisible()
+  await dialog.getByRole('button', { name: '发布动态', exact: true }).click()
+  await expect(dialog).not.toBeVisible()
+  expect(calls[1]).toMatchObject({
+    action: 'save_post',
+    audience: 'private',
+    kind: 'experience',
+    media: []
+  })
+  await page.goto('/#/waters/spots')
+  await chooseAction(page, '修改我的钓位')
+  await expect(dialog.getByText('垂钓状态').first()).toBeVisible()
+  await dialog.getByPlaceholder('水情、环境和安全提醒').fill('水深，请注意')
+  await dialog.getByRole('button', { name: '保存修改', exact: true }).click()
+  await expect(dialog).not.toBeVisible()
+  expect(calls[2]).toMatchObject({
+    action: 'update_content',
+    revision: 4,
+    id: row.id,
+    type: 'spot',
+    precision: 'exact',
+    description: '水深，请注意'
+  })
+  await page.goto('/#/waters/zones')
+  await chooseAction(page, '撤回提醒')
+  const confirm = page.locator('.el-message-box:visible')
+  await confirm.getByRole('button', { name: '取消' }).click()
+  await expect(confirm).not.toBeVisible()
+  expect(calls).toHaveLength(3)
+  await chooseAction(page, '撤回提醒')
+  await confirm.getByRole('button', { name: '确认撤回' }).click()
+  await expect.poll(() => calls.at(-1)?.action).toBe('withdraw')
+  expect(calls.at(-1)).toMatchObject({ revision: 3, id: row.id })
+  expect(failures).toEqual([])
+})
+
+test('report from source row, zone feedback, disabled comments and compact layout', async ({
+  page
+}) => {
+  const { calls, failures } = await intercept(page)
+  await mapFixture(page)
+  await login(page)
+  await expect(page.getByText('社区概况', { exact: true })).toBeVisible()
+  await page.goto('/#/community/posts')
+  const dialog = page.locator('.art-dialog:visible').last()
+  await chooseAction(page, '举报与纠错')
+  await dialog.locator('textarea').fill('测试纠错')
+  await dialog.getByRole('button', { name: '提交举报' }).click()
+  await expect(dialog).not.toBeVisible()
+  expect(calls[0]).toMatchObject({ action: 'submit', type: 'post', reason: '测试纠错', id: row.id })
+  await page.goto('/#/community/comments')
+  await expect(page.getByRole('button', { name: '选择动态评论' })).toHaveCount(0)
+  await page.getByRole('button', { name: '评论设置', exact: true }).click()
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).not.toBeVisible()
+  await page.goto('/#/waters/official')
+  await chooseAction(page, '反馈垂钓情况')
+  await expect(dialog.getByText(/反馈不会改变官方禁钓规定/)).toBeVisible()
+  await dialog.locator('.el-select').click()
+  await page.getByRole('option', { name: '仍需禁钓' }).click()
+  await dialog.getByRole('button', { name: '提交反馈' }).click()
+  await expect(dialog).not.toBeVisible()
+  expect(calls[1]).toMatchObject({
+    action: 'vote',
+    vote: 'cannot_fish',
+    source: 'official',
+    version: 'v1'
+  })
+  await page.goto('/#/waters/zones')
+  await page.getByRole('button', { name: '新增禁钓提醒' }).click()
+  await expect(dialog.getByRole('button', { name: '发布提醒' })).toBeDisabled()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(dialog.getByRole('button', { name: '发布提醒' })).toBeInViewport()
+  await expect(dialog.getByRole('button', { name: '取消' })).toBeInViewport()
+  await page.screenshot({ path: '.artifacts/zone-phone.png', animations: 'disabled' })
+  await page.keyboard.press('Escape')
+  await expect(dialog).not.toBeVisible()
+  await page.screenshot({ path: '.artifacts/navigation-phone.png', animations: 'disabled' })
+  const selector = page.locator('.business-workspace-header .el-select').first()
+  await expect(selector).toBeInViewport()
+  await selector.click()
+  await page.getByRole('option', { name: '钓位讨论' }).click()
+  await expect(page).toHaveURL(/tab=discussions/)
   expect(failures).toEqual([])
 })

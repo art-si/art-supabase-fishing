@@ -10,7 +10,7 @@ if (process.argv.includes('--typecheck')) {
   const { typecheckModule } = await import(tool('module-typecheck.mjs'))
   process.exitCode = typecheckModule({ applicationRoot, platformRoot })
 }
-export default defineConfig(async ({ mode }) => {
+export default defineConfig(async ({ mode, command }) => {
   const { createModuleViteConfig } = await import(tool('module-vite-config.mjs'))
   const env = loadEnv(mode, applicationRoot, 'VITE_')
   if (
@@ -18,6 +18,9 @@ export default defineConfig(async ({ mode }) => {
     !env.VITE_SUPABASE_KEY?.startsWith('sb_publishable_')
   )
     throw new Error('请配置 Fishing 项目的地址和可公开密钥')
+  // The mobile H5 proxy owns the origin checks, request limits and server-only AMap code.
+  const mobileRoot = loadEnv(mode, applicationRoot, 'FISHING_MOBILE_ROOT').FISHING_MOBILE_ROOT
+  const localMap = command === 'serve' && !!mobileRoot && !env.VITE_AMAP_SERVICE_HOST
   const config = await createModuleViteConfig({
     appCode: 'fishing',
     applicationRoot,
@@ -30,7 +33,18 @@ export default defineConfig(async ({ mode }) => {
   })
   return {
     ...config,
+    define: {
+      ...config.define,
+      'import.meta.env.FISHING_LOCAL_MAP': JSON.stringify(Boolean(mobileRoot))
+    },
     plugins: [
+      localMap &&
+        (
+          await import(pathToFileURL(path.join(mobileRoot, 'scripts/amap-proxy.ts')).href)
+        ).amapProxy(
+          env.VITE_AMAP_KEY || '',
+          loadEnv(mode, mobileRoot, 'AMAP_SECURITY_JS_CODE').AMAP_SECURITY_JS_CODE || ''
+        ),
       ...config.plugins,
       {
         name: 'pro-startup',

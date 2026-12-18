@@ -43,7 +43,7 @@
   import type { ColumnOption } from '@/types'
   import { overview, type Stats } from '@fishing/api/catalog'
   import { feedback } from '@fishing/api/client'
-  import { sections, sectionPath } from '@fishing/domain/catalog'
+  import { sections, sectionTarget } from '@fishing/domain/catalog'
   import { staff, staffRole } from '@fishing/api/account'
   const router = useRouter(),
     stats = ref<Record<string, Stats>>({}),
@@ -74,7 +74,7 @@
   )
   function openQueue({ key }: BusinessWorkspaceMetric) {
     if (key && staff.value?.pages.includes(key))
-      void router.push({ path: sectionPath(key), query: { state: 'pending' } })
+      void router.push(sectionTarget(key, { state: 'pending' }))
   }
   const who = computed(() => [staff.value?.name, staffRole()].join(' · '))
   const rows = computed(() =>
@@ -113,7 +113,7 @@
             icon="ri:arrow-right-line"
             label="进入"
             permission={row.id + ':View'}
-            onClick={() => router.push(sectionPath(row.id))}
+            onClick={() => router.push(sectionTarget(row.id))}
           />
         </BusinessTableRowActions>
       )

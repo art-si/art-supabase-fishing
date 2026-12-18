@@ -29,7 +29,8 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "art-supabase-pro": "https://gitee.com/art-si/art-supabase-pro/repository/archive/e525e151e5266bb644b30d5c75092df0562c348a.tar.gz"
+    "art-supabase-pro": "https://gitee.com/art-si/art-supabase-pro/repository/archive/e525e151e5266bb644b30d5c75092df0562c348a.tar.gz",
+    "gcoord": "1.0.8"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

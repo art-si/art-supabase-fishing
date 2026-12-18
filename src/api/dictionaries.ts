@@ -1,3 +1,4 @@
+import { label } from '@fishing/domain/catalog'
 import { shallowRef } from 'vue'
 import { useUserStore } from '@/store/modules/user'
 import type { DictMap } from '@/types/store'
@@ -13,6 +14,13 @@ export type Group = {
 }
 export const groups = shallowRef<Group[]>([])
 export const dictError = shallowRef('')
+// Disabled options remain readable on historical records.
+export function dictionaryLabel(code: string, value: string) {
+  return (
+    groups.value.find((g) => g.code === code)?.options.find((o) => o.value === value)?.label ||
+    (['fishingState', 'fishingKind', 'fishingDecision'].includes(code) ? label(value) : value)
+  )
+}
 let generation = 0
 
 export function resetDictionaries() {
@@ -32,7 +40,18 @@ export async function loadDictionaries() {
     fishingState: [],
     fishingKind: [],
     waterType: [],
-    spotFee: []
+    spotFee: [],
+    fishingStatus: [],
+    fishSpecies: [],
+    fishingBait: [],
+    fishingAdditive: [],
+    experienceTopic: [],
+    postKind: [],
+    weightUnit: [],
+    audience: [],
+    mapSearchScope: [],
+    spotTag: [],
+    zoneFeedback: []
   }
   if (!groups.value.length) user.setDictMap(map)
   try {

@@ -1,14 +1,66 @@
 <template>
   <div class="business-workspace-page art-full-height">
     <BusinessWorkspaceHeader
-      :title="page.title"
+      :title="workspace?.title || page.title"
       :description="page.description"
       :eyebrow="groupTitle[page.group]"
-      :icon="page.icon"
+      :icon="workspace?.icon || page.icon"
       density="compact"
     >
+      <template v-if="tabs.length > 1" #toolbar>
+        <ElSelect
+          v-if="narrow"
+          :model-value="section"
+          :aria-label="workspace?.title + '分区'"
+          class="w-full"
+          @change="switchSection"
+        >
+          <ElOption v-for="item in tabs" :key="item.value" :label="item.label" :value="item.value">
+            <span class="art-icon-label"><ArtSvgIcon :icon="item.icon" />{{ item.label }}</span>
+          </ElOption>
+        </ElSelect>
+        <ElSegmented
+          v-else
+          :model-value="section"
+          :options="tabs"
+          :aria-label="workspace?.title + '分区'"
+          class="max-w-full"
+          @change="switchSection"
+        >
+          <template #default="{ item }">
+            <span class="art-icon-label whitespace-nowrap">
+              <ArtSvgIcon :icon="item.icon" />{{ item.label }}
+            </span>
+          </template>
+        </ElSegmented>
+      </template>
       <template #actions>
         <BusinessTableWorkspaceActions :table="tableRef" />
+        <ElButton v-if="waterList" :loading="locating" @click="toggleLocation">
+          <ArtSvgIcon icon="ri:map-pin-line" />{{ origin ? '关闭距离' : '显示距我' }}
+        </ElButton>
+        <ElButton
+          v-if="staff?.owner && createTitle"
+          type="primary"
+          @click="publisher?.handleOpen(section)"
+        >
+          <ArtSvgIcon icon="ri:add-line" />{{ createTitle }}
+        </ElButton>
+        <ElButton
+          v-if="staff?.owner && commentPage && channelOpen"
+          type="primary"
+          @click="chooseParent"
+        >
+          <ArtSvgIcon icon="ri:chat-1-line" />{{
+            section === 'comments' ? '选择动态评论' : '选择钓位讨论'
+          }}
+        </ElButton>
+        <ElButton
+          v-if="staff?.owner && commentPage && !channelOpen"
+          @click="router.push(sectionTarget('users', { panel: 'comments' }))"
+        >
+          <ArtSvgIcon icon="ri:chat-check-line" />评论设置
+        </ElButton>
         <template v-if="manageUsers">
           <ElButton @click="openSecurity"
             ><ArtSvgIcon icon="ri:shield-check-line" />账号与安全</ElButton
@@ -26,6 +78,23 @@
       type="warning"
       :title="closeText"
     />
+    <ElAlert
+      v-if="
+        route.query.compose &&
+        (section === 'posts' ? staff?.postComments : waterList && staff?.spotComments)
+      "
+      :closable="false"
+      type="info"
+      show-icon
+      :title="
+        section === 'posts'
+          ? '在动态右侧的更多菜单中选择「发表评论」。'
+          : '在钓位右侧的更多菜单中选择「发起讨论」。'
+      "
+    />
+    <ElAlert v-if="topic" :closable="false" type="info" title="仅显示所选内容下的互动">
+      <ElButton link type="primary" @click="router.push(sectionTarget(section))">查看全部</ElButton>
+    </ElAlert>
     <div class="catalog-table business-workspace-content min-h-0 flex-1">
       <ArtTableQuery
         ref="tableRef"
@@ -38,7 +107,7 @@
         :columns-factory="columns"
         :enable-cache="false"
         :search-items="search"
-        :search-bar-props="{ showExpand: false, span: 7 }"
+        :search-bar-props="{ showExpand: false, span: waterList ? 4 : page.kinds ? 6 : 7 }"
         :table-props="{
           rowKey: 'id',
           stripe: false,
@@ -50,11 +119,16 @@
     <ContentDialog
       v-if="canEditContent"
       ref="editor"
+      @removed="tableRef?.refreshRemove()"
       :section="section"
       @saved="tableRef?.refreshData()"
     />
     <template v-if="manageUsers">
-      <AccountDialog ref="account" @saved="tableRef?.refreshData()" />
+      <AccountDialog
+        ref="account"
+        @removed="tableRef?.refreshRemove()"
+        @saved="tableRef?.refreshData()"
+      />
       <CommentDialog ref="comments" @saved="tableRef?.refreshData()" />
       <ArtDialog ref="security" :show-confirm-button="false" cancel-text="关闭">
         <AccountSecurity embedded ref="securityForm" />
@@ -65,10 +139,21 @@
         </template>
       </ArtDialog>
     </template>
-    <ReviewDrawer ref="drawer" :section="section" @saved="tableRef?.refreshData()" />
+    <PublishDialog v-if="staff?.owner" ref="publisher" :origin="origin" @saved="onCreated" />
+    <ReviewDrawer
+      ref="drawer"
+      :origin="origin"
+      :section="section"
+      @saved="tableRef?.refreshData()"
+    />
   </div>
 </template>
 <script setup lang="tsx">
+  import { useMediaQuery } from '@vueuse/core'
+  import PublishDialog from './publish-dialog.vue'
+  import { useContentActions, useWorkspaceLocation } from './use-content-actions'
+  import { extraColumns, waterSummary } from './extra-columns'
+  import { namesFor } from '@fishing/api/public-facts'
   import { useDictionaryOptions } from '@/hooks/core/useDictionaryOptions'
   import type { ColumnOption } from '@/types'
   import type { ArtTableQueryExpose } from '@/components/core/tables/art-table-query/index.vue'
@@ -87,7 +172,14 @@
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import { getPage, userPortraits, type Row } from '@fishing/api/catalog'
   import { avatarUrl, staff } from '@fishing/api/account'
-  import { displayTime, label, sections, tone } from '@fishing/domain/catalog'
+  import {
+    displayTime,
+    label,
+    sections,
+    sectionTarget,
+    workspaceFor,
+    tone
+  } from '@fishing/domain/catalog'
   import ReviewDrawer from './review-drawer.vue'
   const { section } = defineProps<{ section: string }>()
   const groupTitle: Record<string, string> = {
@@ -97,6 +189,23 @@
   }
   const page = sections[section],
     route = useRoute()
+  const router = useRouter()
+  const workspace = workspaceFor(section)
+  const compact = useMediaQuery('(max-width: 1640px)')
+  const narrow = useMediaQuery('(max-width: 900px)')
+  const tabs = computed(() =>
+    (workspace?.tabs ?? [])
+      .filter((value) => staff.value?.pages.includes(value))
+      .map((value) => ({
+        value,
+        label: value === 'spots' ? '共享钓位' : sections[value].title,
+        icon: sections[value].icon
+      }))
+  )
+  function switchSection(key: string | number | boolean) {
+    if (typeof key === 'string' && tabs.value.some((t) => t.value === key))
+      void router.push(sectionTarget(key))
+  }
   const commentPage = ['comments', 'discussions'].includes(section)
   const canEditContent = computed(
     () =>
@@ -145,13 +254,40 @@
   const account = ref<InstanceType<typeof AccountDialog>>()
   const drawer = ref<InstanceType<typeof ReviewDrawer>>(),
     tableRef = ref<ArtTableQueryExpose>()
+  const waterList = section === 'spots' || section === 'leads'
+  const topic = commentPage && typeof route.query.topic === 'string' ? route.query.topic : ''
+  const createTitle = (
+    { spots: '新增钓位', posts: '发布动态', zones: '新增禁钓提醒' } as Record<string, string>
+  )[section]
+  const reload = () => {
+    void tableRef.value?.refreshData()
+  }
+  const { origin, locating, toggleLocation } = useWorkspaceLocation(reload)
+  const { publisher, actions, run, pending } = useContentActions(
+    section,
+    (row) => void drawer.value?.handleOpen(row.id, true),
+    reload
+  )
+  function onCreated(next: string) {
+    if (next === section) {
+      filters.value = { keyword: '', state: '', kind: '', water_type: '', fishing_status: '' }
+      nextTick(() => tableRef.value?.refreshCreate())
+    } else reload()
+  }
+  function chooseParent() {
+    void router.push(sectionTarget(section === 'comments' ? 'posts' : 'spots', { compose: '1' }))
+  }
   const filters = ref({
+    water_type: '',
+    fishing_status: '',
     keyword: typeof route.query.author === 'string' ? route.query.author : '',
     state: page.states.includes(String(route.query.state)) ? String(route.query.state) : '',
     kind: ''
   })
+  const waterTypes = useDictionaryOptions('waterType'),
+    fishingStatuses = useDictionaryOptions('fishingStatus')
   const states = useDictionaryOptions('fishingState'),
-    kinds = useDictionaryOptions('fishingKind')
+    kinds = useDictionaryOptions(section === 'posts' ? 'postKind' : 'fishingKind')
   const options = (values: string[], source: typeof states) =>
     source.length
       ? source.filter((o) => values.includes(o.value))
@@ -161,6 +297,7 @@
       {
         key: 'keyword',
         label: '关键词',
+        span: waterList ? 6 : undefined,
         type: 'input',
         props: {
           placeholder:
@@ -188,13 +325,32 @@
         type: 'select',
         props: { options: options(page.kinds, kinds), clearable: true, placeholder: '全部类型' }
       })
+    if (waterList)
+      fields.push(
+        {
+          key: 'water_type',
+          label: '水域',
+          type: 'select',
+          props: { options: waterTypes, clearable: true, placeholder: '全部水域' }
+        },
+        {
+          key: 'fishing_status',
+          label: '垂钓状态',
+          type: 'select',
+          props: { options: fishingStatuses, clearable: true, placeholder: '全部钓况' }
+        }
+      )
     return fields
   })
   const portraits = shallowRef(new Map<string, string>())
   let pageVersion = 0
   async function load(params: Record<string, unknown>) {
     const version = ++pageVersion
-    const result = await getPage(section, params)
+    const result = await getPage(section, {
+      ...params,
+      ...(origin.value ? { origin: origin.value } : {}),
+      ...(topic ? { topic } : {})
+    })
     if (manageUsers.value && version === pageVersion) {
       void userPortraits(result.records)
         .then((images) => {
@@ -209,6 +365,16 @@
   function moreActions(row: Row): ButtonMoreItem[] {
     const restore = row.state === 'suspended'
     return [
+      ...(!restore
+        ? [
+            {
+              key: 'permissions',
+              label: '权限与发言限制',
+              icon: 'ri:user-add-line',
+              auth: 'users:Manage'
+            }
+          ]
+        : []),
       {
         key: 'comment_access',
         label: '评论设置',
@@ -221,6 +387,7 @@
         icon: restore ? 'ri:user-follow-line' : 'ri:user-forbid-line',
         auth: 'users:Manage'
       },
+      ...actions(row),
       {
         key: 'delete_account',
         label: label('delete_account'),
@@ -237,14 +404,14 @@
       row.id !== staff.value.id &&
       row.role !== 'owner' &&
       row.state !== 'owner'
-    const pending = row.state === 'pending'
+    const more = actions(row)
     return (
       <BusinessTableRowActions>
         <ArtButtonTable
           type="view"
           permission={section + ':View'}
-          label={pending ? '审核' : '查看'}
-          icon={pending ? 'ri:checkbox-circle-line' : 'ri:eye-line'}
+          label="查看"
+          icon="ri:eye-line"
           onClick={() => drawer.value?.handleOpen(row.id)}
         />
         {canEditContent.value && (
@@ -252,7 +419,7 @@
             type="edit"
             permission={section + ':Manage'}
             label="编辑"
-            loading={editor.value?.loadingId === row.id}
+            loading={editor.value?.loadingId === row.id || pending.value === row.id}
             onClick={() => editor.value?.handleOpen(row)}
           />
         )}
@@ -261,8 +428,12 @@
             type="delete"
             permission={section + ':Manage'}
             label="删除"
+            loading={editor.value?.deletingId === row.id}
             onClick={() => editor.value?.handleOpen(row, true)}
           />
+        )}
+        {section !== 'users' && more.length > 0 && (
+          <ArtButtonMore list={more} onClick={(item: ButtonMoreItem) => void run(row, item.key)} />
         )}
         {manageUsers.value && row.own && (
           <ArtButtonTable
@@ -282,20 +453,13 @@
             onClick={() => account.value?.handleOpen(row, 'edit_profile')}
           />
         )}
-        {manage && row.state !== 'suspended' && (
-          <ArtButtonTable
-            type="view"
-            icon="ri:user-add-line"
-            label="权限与发言限制"
-            permission="users:Manage"
-            onClick={() => drawer.value?.handleOpen(row.id, true)}
-          />
-        )}
         {manage && (
           <ArtButtonMore
             list={() => moreActions(row)}
             onClick={(item: ButtonMoreItem) => {
               const key = item.key
+              if (key === 'permissions') void drawer.value?.handleOpen(row.id, true)
+              if (key === 'report') void run(row, key)
               if (key === 'comment_access') void comments.value?.handleOpen(row.id)
               if (key === 'delete_account' || key === 'disable_account' || key === 'enable_account')
                 void account.value?.handleOpen(row, key)
@@ -333,7 +497,12 @@
         )
       },
       { prop: 'city', label: '城市', minWidth: 122, formatter: (row) => row.city || '—' },
-      { prop: 'method', label: '常用钓法', minWidth: 138, formatter: (row) => row.method || '—' },
+      {
+        prop: 'method',
+        label: '常用钓法',
+        minWidth: 138,
+        formatter: (row) => namesFor('fishingMethod', row.method) || '—'
+      },
       {
         prop: 'role',
         label: '账号角色',
@@ -377,6 +546,7 @@
     source.find((o) => o.value === code)?.label || label(code)
   const decisionLabels = useDictionaryOptions('fishingDecision')
   function columns(): ColumnOption<Row>[] {
+    const combine = compact.value && (waterList || section === 'posts')
     const items: ColumnOption<Row>[] =
       section === 'users'
         ? userColumns()
@@ -384,18 +554,23 @@
             {
               prop: 'title',
               label: page.heading,
-              minWidth: 240,
+              minWidth: waterList || section === 'posts' ? 190 : 240,
               formatter: (row) => (
                 <BusinessTableIdentityCell
                   primary={row.title || '未填写标题'}
                   secondary={
-                    row.summary && row.summary !== row.title ? row.summary : label(row.kind)
+                    waterList
+                      ? waterSummary(row)
+                      : row.summary && row.summary !== row.title
+                        ? row.summary
+                        : resolveLabel(row.kind, kinds)
                   }
                 />
               )
             }
           ]
-    if (page.kinds)
+    items.push(...extraColumns(section, !!origin.value, combine))
+    if (page.kinds && !(combine && section === 'posts'))
       items.push({
         prop: 'kind',
         label: '类型',
@@ -406,7 +581,7 @@
       items.push({
         prop: 'author',
         label: section === 'history' ? '处理人' : '发布者',
-        minWidth: 160,
+        minWidth: 140,
         formatter: (row) => (
           <BusinessTableIdentityCell primary={row.author || '已注销'} secondary={row.handle} />
         )
@@ -414,32 +589,56 @@
     if (section !== 'users')
       items.push({
         prop: 'state',
-        label: section === 'history' ? '处理结果' : '状态',
-        minWidth: section === 'history' ? 165 : 120,
+        label:
+          section === 'history'
+            ? '处理结果'
+            : combine
+              ? section === 'leads'
+                ? '状态与核验'
+                : '状态与提交'
+              : '状态',
+        minWidth: section === 'history' ? 165 : combine ? 116 : 98,
         formatter: (row) => (
-          <ElTag type={tone(row.state)}>
-            {resolveLabel(row.state, section === 'history' ? decisionLabels : states)}
-          </ElTag>
+          <div>
+            <ElTag type={tone(row.state)}>
+              {resolveLabel(row.state, section === 'history' ? decisionLabels : states)}
+            </ElTag>
+            {combine && (
+              <div class="mt-1 text-xs text-g-700" title={displayTime(row.created_at)}>
+                {displayTime(row.created_at).split(' ')[0]}
+              </div>
+            )}
+          </div>
         )
       })
-    items.push({
-      prop: 'created_at',
-      label:
-        section === 'users'
-          ? '注册时间'
-          : section === 'leads'
-            ? '核验时间'
-            : section === 'history'
-              ? '操作时间'
-              : '提交时间',
-      width: 180,
-      formatter: (row) => displayTime(row.created_at)
-    })
+    if (!combine)
+      items.push({
+        prop: 'created_at',
+        label:
+          section === 'users'
+            ? '注册时间'
+            : section === 'leads'
+              ? '核验时间'
+              : section === 'history'
+                ? '操作时间'
+                : '提交时间',
+        width: waterList || section === 'posts' ? 124 : 180,
+        formatter: (row) =>
+          waterList || section === 'posts' ? (
+            <BusinessTableIdentityCell
+              primary={displayTime(row.created_at).split(' ')[0]}
+              secondary={displayTime(row.created_at).split(' ')[1]}
+            />
+          ) : (
+            displayTime(row.created_at)
+          )
+      })
     items.push({
       prop: 'operation',
       label: '操作',
       fixed: 'right',
-      width: section === 'users' ? 188 : canEditContent.value ? 148 : 82,
+      width:
+        section === 'users' ? 148 : canEditContent.value ? 188 : section === 'history' ? 82 : 112,
       formatter: rowActions
     })
     return items

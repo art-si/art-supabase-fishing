@@ -18,7 +18,7 @@ import type { AppRouteRecord } from '@/types/router'
 import { staff, identity, pendingMail, restore, clearIdentity, signOut } from '@fishing/api/account'
 import { fishing } from '@fishing/api/client'
 import { resetDictionaries, loadDictionaries } from '@fishing/api/dictionaries'
-import { sections, sectionPath } from '@fishing/domain/catalog'
+import { sections, sectionPath, sectionTarget, workspaces } from '@fishing/domain/catalog'
 
 export const HOME_PAGE_PATH = '/overview'
 registerApplicationViewModules(
@@ -85,53 +85,59 @@ function menus(pages: string[]): AppRouteRecord[] {
       meta: { title: '工作台', icon: 'ri:dashboard-line', fixedTab: true }
     }
   ]
-  for (const [group, title, icon] of [
-    ['community', '社区管理', 'ri:chat-1-line'],
-    ['waters', '钓位与水域', 'ri:map-pin-line'],
-    ['system', '管理与安全', 'ri:settings-3-line']
-  ]) {
-    const children = Object.entries(sections)
-      .filter(([id, s]) => s.group === group && pages.includes(id))
-      .map(([id, s]) => ({
-        name: 'Fishing_' + id,
-        path: sectionPath(id),
-        component: '/fishing/catalog',
-        meta: { title: s.title, section: id, icon: s.icon, keepAlive: false }
-      }))
-    if (group === 'system' && staff.value?.owner)
-      children.push({
-        name: 'FishingDictionaries',
-        path: '/system/dictionaries',
-        component: '/fishing/dictionaries',
-        meta: {
-          title: '业务字典',
-          section: 'dictionaries',
-          icon: 'ri:book-2-line',
-          keepAlive: false
-        }
-      })
-    if (group === 'system' && !staff.value?.owner)
-      children.push({
-        name: 'Security',
-        path: '/system/security',
-        component: '/fishing/security',
-        meta: {
-          title: '账号与安全',
-          icon: 'ri:shield-check-line',
-          section: 'security',
-          keepAlive: false
-        }
-      })
-    if (children.length)
-      result.push({
-        name: 'Group_' + group,
-        path: '/' + group,
-        redirect: children[0].path,
-        component: '/index/index',
-        meta: { title, icon },
-        children
-      })
+  for (const { id, title, icon, tabs } of workspaces) {
+    if (!tabs.some((key) => pages.includes(key))) continue
+    result.push({
+      name: 'Fishing_' + id,
+      path: sectionPath(id),
+      component: '/fishing/catalog',
+      meta: { title, icon, section: id, keepAlive: false }
+    })
   }
+  const group = 'system'
+  const title = '管理与安全',
+    icon = 'ri:settings-3-line'
+  const children = Object.entries(sections)
+    .filter(([id, s]) => s.group === group && pages.includes(id))
+    .map(([id, s]) => ({
+      name: 'Fishing_' + id,
+      path: sectionPath(id),
+      component: '/fishing/catalog',
+      meta: { title: s.title, section: id, icon: s.icon, keepAlive: false }
+    }))
+  if (staff.value?.owner)
+    children.push({
+      name: 'FishingDictionaries',
+      path: '/system/dictionaries',
+      component: '/fishing/dictionaries',
+      meta: {
+        title: '业务字典',
+        section: 'dictionaries',
+        icon: 'ri:book-2-line',
+        keepAlive: false
+      }
+    })
+  if (!staff.value?.owner)
+    children.push({
+      name: 'Security',
+      path: '/system/security',
+      component: '/fishing/security',
+      meta: {
+        title: '账号与安全',
+        icon: 'ri:shield-check-line',
+        section: 'security',
+        keepAlive: false
+      }
+    })
+  if (children.length)
+    result.push({
+      name: 'Group_' + group,
+      path: '/' + group,
+      redirect: children[0].path,
+      component: '/index/index',
+      meta: { title, icon },
+      children
+    })
   return result
 }
 let reset = () => {}
@@ -236,10 +242,25 @@ export function initRouter(app: App<Element>) {
       const routes = menus(info.pages)
       menu.setMenuList(routes)
       registry.register(routes)
-      useWorktabStore().validateWorktabs(router)
+      const worktabs = useWorktabStore()
+      // The Pro validator accepts catch-all routes, including retired bookmarks.
+      worktabs.opened = worktabs.opened.filter(
+        (tab) =>
+          tab.path &&
+          router.resolve(tab.path).name !== 'Exception404' &&
+          !(info.owner && tab.path === '/system/security')
+      )
+      worktabs.validateWorktabs(router)
       return to.name === 'Login' || to.path === '/' ? HOME_PAGE_PATH : to.fullPath
     }
     if (to.path === '/' || to.name === 'Login') return HOME_PAGE_PATH
+    for (const { tabs } of workspaces) {
+      const legacy = tabs.slice(1).find((key) => to.path === sectionPath(key))
+      if (legacy && staff.value.pages.includes(legacy)) {
+        const target = sectionTarget(legacy)
+        return { path: target.path, query: { ...to.query, ...target.query }, replace: true }
+      }
+    }
     // Preserve bookmarks and email callbacks without restoring the retired menu entries.
     if (staff.value.owner && to.path === '/system/settings')
       return {

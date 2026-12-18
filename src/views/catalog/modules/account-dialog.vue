@@ -29,7 +29,7 @@
       <ElAlert
         v-if="warning"
         class="mb-4"
-        :type="action === 'delete_account' ? 'error' : 'warning'"
+        type="warning"
         :title="warning"
         :closable="false"
         show-icon
@@ -40,6 +40,7 @@
   </ArtDialog>
 </template>
 <script setup lang="ts">
+  import { useArtFeedback } from '@/hooks/core/useArtFeedback'
   import { ElMessage } from 'element-plus'
   import MasterDataDeleteGuard from '@/components/business/master-data-delete-guard/index.vue'
   import type { ArtDialogExpose } from '@/components/core/dialogs/art-dialog/types'
@@ -59,11 +60,12 @@
   } from '@fishing/api/catalog'
   import { label } from '@fishing/domain/catalog'
 
-  const emit = defineEmits<{ saved: [] }>()
+  const emit = defineEmits<{ saved: []; removed: [] }>()
+  const { confirmDelete } = useArtFeedback()
   const dialog = ref<ArtDialogExpose>()
   const guard = ref<InstanceType<typeof MasterDataDeleteGuard>>()
   const { hasAuth } = useAuth()
-  const action = ref<AccountAction>('edit_profile')
+  const action = ref<Exclude<AccountAction, 'delete_account'>>('edit_profile')
   const detail = shallowRef<Review>()
   const loadingId = ref('')
   const error = ref('')
@@ -80,8 +82,7 @@
     city: '',
     method: [] as string[],
     bio: '',
-    reason: '',
-    confirmation: ''
+    reason: ''
   })
   let requestId = ''
   const warning = computed(
@@ -90,9 +91,7 @@
         edit_profile: '',
         disable_account:
           '停用会撤销该账号的移动端和后台会话，禁止再次登录。资料和已发布内容将保留。',
-        enable_account: '恢复后可重新登录，原有角色和未到期的发言限制继续生效。',
-        delete_account:
-          '将永久删除登录账号、个人资料及关联的动态、评论、钓位和其他个人数据，无法恢复。如只需阻止登录，请改用停用账号。'
+        enable_account: '恢复后可重新登录，原有角色和未到期的发言限制继续生效。'
       })[action.value]
   )
   const regions = shallowRef<RegionOption[]>([])
@@ -184,18 +183,6 @@
         }
       )
     }
-    if (action.value === 'delete_account') {
-      fields.push({
-        key: 'confirmation',
-        label: '输入钓友号确认删除',
-        type: 'input',
-        props: {
-          placeholder: '请完整输入 ' + detail.value?.content.handle,
-          autocomplete: 'off',
-          disabled
-        }
-      })
-    }
     fields.push({
       key: 'reason',
       label: '处理说明',
@@ -232,12 +219,6 @@
       !form.value.reason.trim()
     )
       return false
-    if (action.value === 'delete_account')
-      return (
-        d.canDelete === true &&
-        !!d.content.handle &&
-        form.value.confirmation.trim() === d.content.handle
-      )
     if (action.value === 'edit_profile') {
       const before = d.profile
       return (
@@ -297,14 +278,41 @@
         })
         return
       }
+      if (next === 'delete_account') {
+        const owner = staff.value.id
+        if (!fresh.content.handle || !staff.value.owner) return
+        await confirmDelete(
+          '将永久删除「' +
+            fresh.profile.nickname +
+            ' · ' +
+            fresh.content.handle +
+            '」的账号、资料、动态、评论和钓位。删除后无法恢复。',
+          {
+            title: '永久删除账号',
+            confirmButtonText: '确认永久删除',
+            closeOnClickModal: false
+          }
+        )
+        if (loadingId.value !== row.id || staff.value?.id !== owner || !staff.value.owner) return
+        await submitReview(
+          'users',
+          fresh,
+          next,
+          '站点管理员确认永久删除账号',
+          crypto.randomUUID(),
+          { confirmation: fresh.content.handle }
+        )
+        ElMessage.success('账号已永久删除')
+        emit('removed')
+        return
+      }
       if (next === 'edit_profile') void readRegions()
       action.value = next
       detail.value = fresh
       form.value = {
         ...fresh.profile,
         method: parseMethods(fresh.profile.method),
-        reason: '',
-        confirmation: ''
+        reason: ''
       }
       stale.value = false
       error.value = ''
@@ -321,7 +329,13 @@
         }
       })
     } catch (e) {
-      if (loadingId.value === row.id) ElMessage.error(feedback(e))
+      if (e === 'cancel' || e === 'close' || loadingId.value !== row.id) return
+      ElMessage.error(feedback(e))
+      if (
+        e instanceof FishingError &&
+        ['REVIEW_CONFLICT', 'NOT_FOUND', 'DELETE_BLOCKED'].includes(e.code)
+      )
+        emit('saved')
     } finally {
       loadingId.value = ''
     }
@@ -331,12 +345,7 @@
     saving.value = true
     requestId ||= crypto.randomUUID()
     try {
-      const extra =
-        action.value === 'edit_profile'
-          ? { profile: profile.value }
-          : action.value === 'delete_account'
-            ? { confirmation: form.value.confirmation.trim() }
-            : undefined
+      const extra = action.value === 'edit_profile' ? { profile: profile.value } : undefined
       await submitReview(
         'users',
         detail.value,

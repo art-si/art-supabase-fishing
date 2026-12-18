@@ -110,7 +110,7 @@ export const sections: Record<string, Section> = {
     kinds: ['post', 'comment', 'spot', 'profile']
   },
   posts: {
-    title: '钓鱼圈',
+    title: '圈内动态',
     icon: 'ri:file-text-line',
     group: 'community',
     heading: '动态',
@@ -119,7 +119,7 @@ export const sections: Record<string, Section> = {
     kinds: ['catch', 'experience']
   },
   comments: {
-    title: '评论管理',
+    title: '动态评论',
     icon: 'ri:chat-1-line',
     group: 'community',
     heading: '评论内容',
@@ -212,6 +212,27 @@ export const sections: Record<string, Section> = {
       'dictionaries'
     ]
   }
+}
+export const workspaces = [
+  {
+    id: 'posts',
+    title: '钓友圈',
+    icon: 'ri:chat-1-line',
+    tabs: ['posts', 'comments', 'reports', 'updates']
+  },
+  {
+    id: 'spots',
+    title: '钓位管理',
+    icon: 'ri:map-pin-line',
+    tabs: ['spots', 'discussions', 'leads', 'zones', 'official']
+  }
+]
+export function workspaceFor(id: string) {
+  return workspaces.find((group) => group.tabs.includes(id))
+}
+export function sectionTarget(id: string, filters: Record<string, string> = {}) {
+  const main = workspaceFor(id)?.id ?? id
+  return { path: sectionPath(main), query: main === id ? filters : { ...filters, tab: id } }
 }
 export function sectionPath(id: string) {
   return '/' + sections[id].group + '/' + id

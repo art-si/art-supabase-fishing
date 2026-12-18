@@ -1,4 +1,6 @@
 import { fishing, rpc, isObject, str, FishingError } from './client'
+import { publicFacts, waterDetails, type PublicFacts } from './public-facts'
+import type { Point } from './places'
 import { staff } from './account'
 
 export interface Profile {
@@ -9,6 +11,8 @@ export interface Profile {
 }
 export type AccountAction = 'edit_profile' | 'disable_account' | 'enable_account' | 'delete_account'
 export interface Row {
+  revision: number
+  facts: PublicFacts
   role: string
   city: string
   method: string
@@ -69,6 +73,8 @@ export async function getPage(section: string, params: Record<string, unknown>) 
   const records: Row[] = data.records.map((value: unknown) => {
     const row = record(value)
     return {
+      facts: publicFacts(row),
+      revision: count(row.revision),
       id: str(row.id),
       kind: str(row.kind),
       title: str(row.title),
@@ -123,16 +129,25 @@ async function evidence(data: Record<string, unknown>): Promise<Evidence> {
   for (const [k, v] of Object.entries(isObject(data.details) ? data.details : {})) {
     if ((typeof v === 'number' || typeof v === 'string') && v !== '') details[k] = String(v)
   }
+  if (isObject(data.water)) Object.assign(details, waterDetails(data))
   const media = await Promise.all(
     (Array.isArray(data.media) ? data.media : []).map(async (item: unknown) => {
       const mediaItem = record(item),
         path = str(mediaItem.path),
         video = mediaItem.kind === 'video'
       if (!path || path.includes('..')) return { url: '', video }
-      const { data: signed } = await fishing.storage
-        .from('fishing-media')
-        .createSignedUrl(path, video ? 300 : 60)
-      return { url: signed?.signedUrl || '', video }
+      try {
+        const bucket = fishing.storage.from('fishing-media')
+        if (!video) {
+          const { data: blob } = await bucket.download(path)
+          if (blob?.size && blob.type.startsWith('image/'))
+            return { url: URL.createObjectURL(blob), video }
+        }
+        const { data: signed } = await bucket.createSignedUrl(path, video ? 300 : 60)
+        return { url: signed?.signedUrl || '', video }
+      } catch {
+        return { url: '', video }
+      }
     })
   )
   const source = str(data.source)
@@ -148,8 +163,13 @@ async function evidence(data: Record<string, unknown>): Promise<Evidence> {
     time: str(data.created_at)
   }
 }
-export async function review(section: string, id: string): Promise<Review> {
-  const data = record(await rpc('fishing_admin', 'item', { section, id }))
+export function releaseReview(detail?: Review) {
+  for (const item of [detail?.content, detail?.original])
+    for (const file of item?.media ?? [])
+      if (file.url.startsWith('blob:')) URL.revokeObjectURL(file.url)
+}
+export async function review(section: string, id: string, origin?: Point): Promise<Review> {
+  const data = record(await rpc('fishing_admin', 'item', { section, id, origin }))
   const report = section === 'reports' ? record(data.report) : undefined
   const content = report
     ? isObject(data.content)

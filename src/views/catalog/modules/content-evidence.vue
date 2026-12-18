@@ -1,26 +1,23 @@
 <template>
   <ArtSectionCard :title="heading" :subtitle="subtitle">
-    <template #actions><slot name="actions" /></template>
     <div class="space-y-3 text-sm">
-      <div class="flex flex-wrap items-start justify-between gap-2">
-        <h3 class="min-w-0 flex-1 whitespace-pre-wrap break-words font-semibold leading-6">{{
-          item.title || '内容详情'
-        }}</h3>
-        <ElTag v-if="item.status" round :type="tone(item.status)">{{ label(item.status) }}</ElTag>
-      </div>
-      <p
-        v-if="item.body && item.body !== item.title"
-        class="whitespace-pre-wrap break-words leading-6"
-        >{{ item.body }}</p
-      >
       <ArtDescriptions
-        v-if="facts.length"
-        :data="item.details"
+        :data="item"
         :items="facts"
-        :columns="2"
+        :columns="1"
+        :tablet-columns="1"
         :mobile-columns="1"
         :label-width="108"
-      />
+      >
+        <template #item-body
+          ><span class="whitespace-pre-wrap break-all">{{ item.body }}</span></template
+        >
+        <template #item-status>
+          <ElTag round :type="tone(item.status)">{{
+            dictionaryLabel(history ? 'fishingDecision' : 'fishingState', item.status)
+          }}</ElTag>
+        </template>
+      </ArtDescriptions>
       <a
         v-if="item.source"
         class="art-icon-label text-theme"
@@ -33,7 +30,7 @@
         <template v-for="(file, index) in item.media" :key="index">
           <ElAlert
             v-if="!file.url"
-            title="附件暂不可见，请重新读取。"
+            title="附件暂不可见，请重新打开详情。"
             :closable="false"
             type="warning"
           />
@@ -63,12 +60,47 @@
 </template>
 <script setup lang="ts">
   import type { Evidence } from '@fishing/api/catalog'
-  import { displayTime, label, tone } from '@fishing/domain/catalog'
-  const { item } = defineProps<{ item: Evidence; heading: string }>()
+  import { displayTime, tone } from '@fishing/domain/catalog'
+  import { dictionaryLabel } from '@fishing/api/dictionaries'
+  const { item, titleLabel, history } = defineProps<{
+    item: Evidence
+    heading: string
+    titleLabel: string
+    history?: boolean
+  }>()
   const emit = defineEmits<{ unavailable: [] }>()
-  const facts = computed(() =>
-    Object.entries(item.details).map(([key, value]) => ({ key, label: key, value }))
-  )
+  const dict: Record<string, string> = {
+    水域: 'waterType',
+    费用说明: 'spotFee',
+    常用钓法: 'fishingMethod',
+    垂钓状态: 'fishingStatus',
+    鱼种: 'fishSpecies',
+    记录状态: 'fishingStatus',
+    钓法: 'fishingMethod',
+    饵料: 'fishingBait',
+    小药: 'fishingAdditive',
+    心得主题: 'experienceTopic'
+  }
+  const facts = computed(() => [
+    { key: 'title', label: titleLabel, value: item.title || item.body || '—' },
+    ...(item.status ? [{ key: 'status', label: history ? '处理结果' : '状态' }] : []),
+    ...(item.title && item.body && item.body !== item.title
+      ? [{ key: 'body', label: history ? '处理说明' : '内容详情' }]
+      : []),
+    ...Object.entries(item.details).map(([key, value]) => ({
+      key,
+      label: key,
+      value:
+        key === '出钓时间'
+          ? displayTime(value)
+          : dict[key]
+            ? value
+                .split('、')
+                .map((v) => dictionaryLabel(dict[key], v))
+                .join('、')
+            : value
+    }))
+  ])
   const subtitle = computed(() =>
     [item.author, item.handle, displayTime(item.time)].filter((s) => s && s !== '—').join(' · ')
   )

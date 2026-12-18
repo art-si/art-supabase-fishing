@@ -10,7 +10,7 @@
             title="当前评论已隐藏。钓鱼圈重新开启评论后才能恢复。"
           />
           <ElAlert
-            v-if="detail.self && section !== 'history'"
+            v-if="processing && detail.self && section !== 'history'"
             type="info"
             :closable="false"
             show-icon
@@ -21,13 +21,25 @@
             "
           />
           <ArtSectionCard v-if="detail.report" title="举报说明">
-            <template #actions
-              ><ElTag :type="tone(detail.status)" round>{{ label(detail.status) }}</ElTag></template
+            <ArtDescriptions
+              :columns="1"
+              :tablet-columns="1"
+              :label-width="108"
+              :data="detail.report"
+              :items="[
+                { key: 'reason', label: '举报原因', value: detail.report.reason },
+                { key: 'status', label: '处理状态' },
+                ...(detail.report.resolution
+                  ? [{ key: 'resolution', label: '处理结果', value: detail.report.resolution }]
+                  : [])
+              ]"
             >
-            <p class="whitespace-pre-wrap break-words">{{ detail.report.reason }}</p>
-            <p v-if="detail.report.resolution" class="mt-3 break-words"
-              >处理结果 · {{ detail.report.resolution }}</p
-            >
+              <template #item-status
+                ><ElTag :type="tone(detail.status)" round>{{
+                  dictionaryLabel('fishingState', detail.status)
+                }}</ElTag></template
+              >
+            </ArtDescriptions>
             <ElAlert
               v-if="detail.report.changed"
               class="mt-3"
@@ -41,21 +53,21 @@
             :heading="
               detail.original ? '本次修改' : detail.report ? '当前内容' : page.heading + '详情'
             "
+            :title-label="detail.report ? '内容' : page.heading"
+            :history="section === 'history'"
             @unavailable="mediaFailed = true"
-          >
-            <template #actions>
-              <ElButton :disabled="busy || loading" @click="reload"
-                ><ArtSvgIcon icon="ri:refresh-line" />重新读取</ElButton
-              >
-            </template>
-          </ContentEvidence>
+          />
           <ContentEvidence
             v-if="detail.original"
             :item="detail.original"
             heading="原发布版本"
+            title-label="原内容"
             @unavailable="mediaFailed = true"
           />
-          <div v-if="section === 'users' && detail.content.handle" class="flex flex-wrap gap-4">
+          <div
+            v-if="processing && section === 'users' && detail.content.handle"
+            class="flex flex-wrap gap-4"
+          >
             <ElButton
               v-for="key in ['posts', 'comments', 'spots', 'discussions']"
               :key="key"
@@ -68,7 +80,7 @@
           <ElAlert
             v-if="mediaFailed"
             type="warning"
-            title="附件加载失败，请重新读取后再通过或保留内容。"
+            :title="processing ? '附件加载失败，请重新打开详情后再审核。' : '部分附件暂不可用。'"
             :closable="false"
           />
         </template>
@@ -99,12 +111,14 @@
   import { ElMessage } from 'element-plus'
   import { staff } from '@fishing/api/account'
   import { feedback, FishingError } from '@fishing/api/client'
-  import { review, submitReview, type Review } from '@fishing/api/catalog'
+  import type { Point } from '@fishing/api/places'
+  import { review, releaseReview, submitReview, type Review } from '@fishing/api/catalog'
   import { useDictionaryOptions } from '@/hooks/core/useDictionaryOptions'
   import { useAuth } from '@/hooks/core/useAuth'
-  import { decisions, sections, sectionPath, label, tone } from '@fishing/domain/catalog'
+  import { dictionaryLabel } from '@fishing/api/dictionaries'
+  import { decisions, sections, sectionTarget, tone } from '@fishing/domain/catalog'
   import ContentEvidence from './content-evidence.vue'
-  const { section } = defineProps<{ section: string }>()
+  const { section, origin } = defineProps<{ section: string; origin?: Point }>()
   const emit = defineEmits<{ saved: [] }>()
   const router = useRouter(),
     page = sections[section],
@@ -121,10 +135,10 @@
     id = '',
     requestId = ''
   const { hasAuth } = useAuth()
-  const manageRole = ref(false)
+  const processing = ref(false)
   const decisionLabels = useDictionaryOptions('fishingDecision')
   const actions = computed(() => {
-    if (section === 'users' && !manageRole.value) return []
+    if (!processing.value) return []
     if (!hasAuth(section + ':Manage')) return []
     const d = detail.value
     if (d && section === 'comments' && d.status === 'hidden' && !staff.value?.postComments)
@@ -208,10 +222,11 @@
   )
   function openAuthor(key: string) {
     const author = detail.value?.content.handle
-    if (author) void router.push({ path: sectionPath(key), query: { author } })
+    if (author) void router.push(sectionTarget(key, { author }))
   }
   function clear() {
     version++
+    releaseReview(detail.value)
     detail.value = undefined
     saveError.value = ''
     loadError.value = ''
@@ -225,8 +240,8 @@
     const batch = version
     loading.value = true
     try {
-      const result = await review(section, id)
-      if (batch !== version) return
+      const result = await review(section, id, origin)
+      if (batch !== version) return releaseReview(result)
       detail.value = result
       mediaFailed.value = [...result.content.media, ...(result.original?.media || [])].some(
         (m) => !m.url
@@ -238,13 +253,19 @@
     }
   }
   async function handleOpen(target: string, permissions = false) {
-    manageRole.value = permissions
+    processing.value = permissions
     id = target
     clear()
     await drawer.value?.handleOpen(
       { id },
       {
-        title: permissions ? '权限与发言限制' : page.title,
+        title: permissions
+          ? section === 'users'
+            ? '权限与发言限制'
+            : section === 'reports'
+              ? '处理举报'
+              : '审核与处理'
+          : page.title,
         headerIcon: page.icon,
         subtitle: page.description,
         showConfirmButton: false,
@@ -277,7 +298,11 @@
       stale.value =
         e instanceof FishingError &&
         ['REVIEW_CONFLICT', 'INVALID_TRANSITION', 'NOT_FOUND', 'ZONE_CONFLICT'].includes(e.code)
-      saveError.value = feedback(e)
+      if (stale.value) {
+        loadError.value = feedback(e)
+        releaseReview(detail.value)
+        detail.value = undefined
+      } else saveError.value = feedback(e)
       return false
     } finally {
       busy.value = false
