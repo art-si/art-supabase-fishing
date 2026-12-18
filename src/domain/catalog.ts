@@ -10,6 +10,12 @@ export const names: Record<string, string> = {
   moderator: '审核员',
   owner: '站点管理员',
   muted: '限制发言',
+  suspended: '已停用',
+  active: '正常',
+  edit_profile: '编辑资料',
+  disable_account: '停用账号',
+  enable_account: '恢复账号',
+  delete_account: '永久删除账号',
   enabled: '已开启',
   disabled: '已关闭',
   review: '待核验',
@@ -27,6 +33,9 @@ export const names: Record<string, string> = {
   lead: '钓位线索',
   report: '举报',
   settings: '社区设置',
+  dictionaries: '业务字典',
+  save_option: '更新字典',
+  new: '新增',
   users: '用户管理',
   hide: '隐藏并结案',
   dismiss: '不处理内容',
@@ -48,9 +57,23 @@ export const names: Record<string, string> = {
 }
 export const label = (code: string) => names[code] || code || '—'
 export const tone = (code: string) => {
-  if (['hidden', 'rejected', 'muted', 'disabled', 'withdrawn', 'revoke', 'hide'].includes(code))
+  if (
+    [
+      'hidden',
+      'rejected',
+      'muted',
+      'disabled',
+      'withdrawn',
+      'revoke',
+      'hide',
+      'suspended',
+      'disable_account',
+      'delete_account'
+    ].includes(code)
+  )
     return 'danger'
-  if (['published', 'enabled', 'actioned', 'unmute'].includes(code)) return 'success'
+  if (['published', 'enabled', 'actioned', 'unmute', 'active', 'enable_account'].includes(code))
+    return 'success'
   if (['pending', 'review'].includes(code)) return 'warning'
   if (['owner', 'moderator'].includes(code)) return 'primary'
   return 'info'
@@ -148,8 +171,8 @@ export const sections: Record<string, Section> = {
     icon: 'ri:group-line',
     group: 'system',
     heading: '钓友',
-    description: '查看钓友资料，管理审核员资格和发言限制。',
-    states: ['member', 'muted', 'moderator', 'owner']
+    description: '编辑钓友资料，管理账号状态、审核权限和发言限制。',
+    states: ['active', 'suspended', 'muted', 'member', 'moderator', 'owner']
   },
   settings: {
     title: '社区设置',
@@ -176,7 +199,8 @@ export const sections: Record<string, Section> = {
       'leads',
       'official',
       'users',
-      'settings'
+      'settings',
+      'dictionaries'
     ]
   }
 }

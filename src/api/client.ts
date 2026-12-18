@@ -14,6 +14,11 @@ export const fishing = createClient(
 )
 
 const errors: Record<string, string> = {
+  user_banned: '账号已停用，请联系站点管理员。',
+  ACCOUNT_DISABLED: '账号已停用或会话已撤销，请重新登录或联系站点管理员。',
+  LAST_OPTION: '请至少保留一个启用中的选项。',
+  DELETE_BLOCKED: '该账号仍持有存储文件，请先核查文件归属。',
+  HANDLE_MISMATCH: '钓友号不匹配，请重新核对。',
   FORBIDDEN: '当前钓友账号没有管理权限，请联系站点管理员。',
   NOT_AUTHENTICATED: '登录已失效，请重新登录。',
   NOT_FOUND: '内容已撤回或不可见，请刷新列表。',
@@ -55,7 +60,9 @@ export async function rpc(
   const { data, error } = await fishing.rpc(name, { action, payload })
   if (error) {
     const code = errors[error.message] ? error.message : error.code
-    if (['FORBIDDEN', 'NOT_AUTHENTICATED', 'PGRST301', 'PGRST303'].includes(code))
+    if (
+      ['ACCOUNT_DISABLED', 'FORBIDDEN', 'NOT_AUTHENTICATED', 'PGRST301', 'PGRST303'].includes(code)
+    )
       window.dispatchEvent(new Event('fishing-access-changed'))
     throw new FishingError(code, '操作没有完成，请重新加载数据后重试。')
   }

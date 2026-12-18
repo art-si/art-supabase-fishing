@@ -3,7 +3,7 @@ import { bootstrapRuntime } from '@/bootstrap-runtime'
 import { createWebsiteConfigDefaults } from '@/config/website-config-defaults'
 import { useWebsiteConfig } from '@/hooks/core/useWebsiteConfig'
 import { initRouter, logout } from './router'
-import { finishLink, staff } from './api/account'
+import { finishLink, staff, staffRole } from './api/account'
 import logo from './logo.png'
 import favicon from './favicon.png'
 const { setWebsiteConfig } = useWebsiteConfig()
@@ -46,7 +46,19 @@ async function start() {
       },
       hasRole: (role) =>
         role === 'owner' ? staff.value?.owner === true : role === 'moderator' && !!staff.value,
-      account: { user: () => (staff.value ? { ...staff.value, avatar: logo } : undefined), logout }
+      account: {
+        user: () =>
+          staff.value
+            ? {
+                id: staff.value.id,
+                name: staff.value.name,
+                // Pro uses this field as the external menu's secondary line only.
+                email: [staffRole(), staff.value.email].filter(Boolean).join(' · '),
+                avatar: logo
+              }
+            : undefined,
+        logout
+      }
     }
   })
 }

@@ -100,6 +100,7 @@
   import { staff } from '@fishing/api/account'
   import { feedback, FishingError } from '@fishing/api/client'
   import { review, submitReview, type Review } from '@fishing/api/catalog'
+  import { useDictionaryOptions } from '@/hooks/core/useDictionaryOptions'
   import { useAuth } from '@/hooks/core/useAuth'
   import { decisions, sections, sectionPath, label, tone } from '@fishing/domain/catalog'
   import ContentEvidence from './content-evidence.vue'
@@ -120,11 +121,32 @@
     id = '',
     requestId = ''
   const { hasAuth } = useAuth()
+  const manageRole = ref(false)
+  const decisionLabels = useDictionaryOptions('fishingDecision')
   const actions = computed(() => {
+    if (section === 'users' && !manageRole.value) return []
     if (!hasAuth(section + ':Manage')) return []
     const d = detail.value
     if (d && section === 'comments' && d.status === 'hidden' && !staff.value?.comments) return []
-    return d ? decisions(section, d.status, !!staff.value?.owner, d.self, d.report) : []
+    if (!d) return []
+    return decisions(section, d.status, !!staff.value?.owner, d.self, d.report).map((item) => {
+      const code =
+        item.code === 'published'
+          ? d.status === 'pending'
+            ? 'approve'
+            : 'restore'
+          : item.code === 'rejected'
+            ? 'reject'
+            : item.code === 'hidden'
+              ? section === 'official'
+                ? 'remove_notice'
+                : 'unpublish'
+              : item.code
+      return {
+        ...item,
+        title: decisionLabels.find((option) => option.value === code)?.label || item.title
+      }
+    })
   })
   const active = computed(() => actions.value.find((a) => a.code === form.value.decision))
   const ready = computed(
@@ -206,6 +228,10 @@
       const result = await review(section, id)
       if (batch !== version) return
       detail.value = result
+      if (section === 'settings' && staff.value) {
+        staff.value = { ...staff.value, comments: result.status === 'enabled' }
+        form.value.decision = actions.value[0]?.code || ''
+      }
       mediaFailed.value = [...result.content.media, ...(result.original?.media || [])].some(
         (m) => !m.url
       )
@@ -215,13 +241,14 @@
       if (batch === version) loading.value = false
     }
   }
-  async function handleOpen(target: string) {
+  async function handleOpen(target: string, permissions = false) {
+    manageRole.value = permissions
     id = target
     clear()
     await drawer.value?.handleOpen(
       { id },
       {
-        title: page.title,
+        title: permissions ? '权限与发言限制' : page.title,
         headerIcon: page.icon,
         subtitle: page.description,
         showConfirmButton: false,

@@ -1,7 +1,18 @@
 import { fishing, rpc, isObject, str, FishingError } from './client'
 import { staff } from './account'
 
+export interface Profile {
+  nickname: string
+  city: string
+  method: string
+  bio: string
+}
+export type AccountAction = 'edit_profile' | 'disable_account' | 'enable_account' | 'delete_account'
 export interface Row {
+  role: string
+  city: string
+  method: string
+  muted: boolean
   id: string
   kind: string
   title: string
@@ -33,6 +44,8 @@ export interface Review {
   original?: Evidence
   content: Evidence
   self: boolean
+  profile?: Profile
+  canDelete?: boolean
   report?: {
     available: boolean
     canHide: boolean
@@ -62,6 +75,10 @@ export async function getPage(section: string, params: Record<string, unknown>) 
       handle: str(row.handle),
       state: str(row.state),
       created_at: str(row.created_at),
+      role: str(row.role),
+      city: str(row.city),
+      method: str(row.method),
+      muted: row.muted === true,
       own: row.own === true
     }
   })
@@ -138,6 +155,16 @@ export async function review(section: string, id: string): Promise<Review> {
     contentRevision: count(data.content_revision),
     content: current,
     original,
+    profile:
+      section === 'users' && author.id === id
+        ? {
+            nickname: str(author.nickname),
+            city: str(author.city),
+            method: str(author.method),
+            bio: str(author.bio)
+          }
+        : undefined,
+    canDelete: data.can_delete === true,
     self: data.needs_other_reviewer === true || author.id === staff.value?.id,
     report: report
       ? {
@@ -155,7 +182,8 @@ export async function submitReview(
   detail: Review,
   decision: string,
   reason: string,
-  requestId: string
+  requestId: string,
+  account?: { profile?: Profile; confirmation?: string }
 ) {
   const payload = {
     id: detail.id,
@@ -175,5 +203,5 @@ export async function submitReview(
       ...payload,
       type: detail.type
     })
-  return rpc('fishing_admin', 'change', { ...payload, section, token: detail.token })
+  return rpc('fishing_admin', 'change', { ...payload, section, token: detail.token, ...account })
 }

@@ -16,6 +16,7 @@ import { useWorktabStore } from '@/store/modules/worktab'
 import type { AppRouteRecord } from '@/types/router'
 import { staff, identity, restore, clearIdentity, signOut } from '@fishing/api/account'
 import { fishing } from '@fishing/api/client'
+import { resetDictionaries, loadDictionaries } from '@fishing/api/dictionaries'
 import { sections, sectionPath } from '@fishing/domain/catalog'
 
 export const HOME_PAGE_PATH = '/overview'
@@ -96,6 +97,18 @@ function menus(pages: string[]): AppRouteRecord[] {
         component: '/fishing/catalog',
         meta: { title: s.title, section: id, icon: s.icon, keepAlive: false }
       }))
+    if (group === 'system' && staff.value?.owner)
+      children.push({
+        name: 'FishingDictionaries',
+        path: '/system/dictionaries',
+        component: '/fishing/dictionaries',
+        meta: {
+          title: '业务字典',
+          section: 'dictionaries',
+          icon: 'ri:book-2-line',
+          keepAlive: false
+        }
+      })
     if (group === 'system')
       children.push({
         name: 'Security',
@@ -140,6 +153,7 @@ export function initRouter(app: App<Element>) {
     useWorktabStore().clearAll()
     user.setUserInfo({})
     user.setLoginStatus(false)
+    resetDictionaries()
     user.clearDictionaryCache()
   }
   const expire = () => {
@@ -156,6 +170,7 @@ export function initRouter(app: App<Element>) {
     try {
       await restore()
       if (staff.value && before.owner !== staff.value.owner) location.reload()
+      else if (staff.value) void loadDictionaries()
     } catch {
       expire()
     } finally {
@@ -185,6 +200,9 @@ export function initRouter(app: App<Element>) {
     if (!registry.isRegistered()) {
       const info = staff.value
       user.setUserInfo({ userId: info.id, nickName: info.name, platformSuper: false })
+      await loadDictionaries()
+      if (!staff.value || info.id !== staff.value.id || info.owner !== staff.value.owner)
+        return '/auth/login'
       user.setLoginStatus(true)
       const routes = menus(info.pages)
       menu.setMenuList(routes)

@@ -36,6 +36,7 @@
   </div>
 </template>
 <script setup lang="tsx">
+  import BusinessTableRowActions from '@/components/business/business-table-row-actions/index.vue'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import type { BusinessWorkspaceMetric } from '@/components/business/business-workspace-header/index.vue'
@@ -43,7 +44,7 @@
   import { overview, type Stats } from '@fishing/api/catalog'
   import { feedback } from '@fishing/api/client'
   import { sections, sectionPath } from '@fishing/domain/catalog'
-  import { staff } from '@fishing/api/account'
+  import { staff, staffRole } from '@fishing/api/account'
   const router = useRouter(),
     stats = ref<Record<string, Stats>>({}),
     loading = ref(false),
@@ -75,9 +76,7 @@
     if (key && staff.value?.pages.includes(key))
       void router.push({ path: sectionPath(key), query: { state: 'pending' } })
   }
-  const who = computed(() =>
-    [staff.value?.name, staff.value?.owner ? '站点管理员' : '审核员'].join(' · ')
-  )
+  const who = computed(() => [staff.value?.name, staffRole()].join(' · '))
   const rows = computed(() =>
     Object.keys(sections)
       .filter((key) => staff.value?.pages.includes(key) && !['history', 'settings'].includes(key))
@@ -106,16 +105,17 @@
       prop: 'operation',
       label: '操作',
       fixed: 'right',
-      width: 100,
+      width: 82,
       formatter: (row) => (
-        <ArtButtonTable
-          type="view"
-          icon="ri:arrow-right-line"
-          showLabel
-          label="进入"
-          permission={row.id + ':View'}
-          onClick={() => router.push(sectionPath(row.id))}
-        />
+        <BusinessTableRowActions>
+          <ArtButtonTable
+            type="view"
+            icon="ri:arrow-right-line"
+            label="进入"
+            permission={row.id + ':View'}
+            onClick={() => router.push(sectionPath(row.id))}
+          />
+        </BusinessTableRowActions>
       )
     }
   ]

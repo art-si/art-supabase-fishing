@@ -13,6 +13,7 @@ export interface Staff {
   comments: boolean
 }
 export const staff = shallowRef<Staff>()
+export const staffRole = () => (staff.value?.owner ? '站点管理员' : '审核员')
 export const identity = shallowRef<User>()
 export const pendingMail = shallowRef('')
 const phoneOf = (value: string) => {
