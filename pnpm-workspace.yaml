@@ -1,0 +1,33 @@
+allowBuilds:
+  '@parcel/watcher': true
+  core-js: true
+  core-js-pure: false
+  es5-ext: true
+  esbuild: true
+  tesseract.js: false
+  vue-demi: true
+minimumReleaseAgeExclude:
+  - '@playwright/test@1.64.0'
+  - playwright-core@1.64.0
+  - playwright@1.64.0
+  - vue-router@5.4.0
+overrides:
+  'minimatch@>=10 <11.0.8': 11.0.10
+  '@fast-csv/parse@4.3.1': 4.3.6
+  '@ljheee/xmind-parser>@xmldom/xmldom': 0.9.12
+  'bl@>=4 <4.0.3': 4.1.0
+  'brace-expansion@>=1 <1.1.21': 1.1.21
+  'dompurify@>=3 <3.4.17': 3.5.0
+  'exceljs>uuid': 11.1.1
+  'fast-csv@4.3.1': 4.3.6
+  'fast-xml-parser@>=5 <5.12.1': 5.12.1
+  'follow-redirects@>=1 <1.16.2': 1.16.3
+  'source-map-js@>=1 <1.2.2': 1.2.3
+  'ws@>=8 <8.23.0': 8.23.1
+  '@vue/compiler-sfc': 3.5.46
+  element-plus: 2.14.9
+  pinia: 4.0.3
+  vue: 3.5.46
+  vue-router: 5.4.0
+  '@tiptap/vue-3@3.31.0>@tiptap/extension-floating-menu': 3.31.0
+  'unplugin-element-plus>unplugin': 3.4.0

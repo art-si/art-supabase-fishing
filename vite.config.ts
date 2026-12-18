@@ -1,0 +1,51 @@
+import { realpathSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { defineConfig, loadEnv } from 'vite'
+const applicationRoot = fileURLToPath(new URL('.', import.meta.url))
+const platformRoot = realpathSync(path.join(applicationRoot, 'node_modules/art-supabase-pro'))
+const tool = (file: string) => pathToFileURL(path.join(platformRoot, 'scripts', file)).href
+if (process.argv.includes('--typecheck')) {
+  const { typecheckModule } = await import(tool('module-typecheck.mjs'))
+  process.exitCode = typecheckModule({ applicationRoot, platformRoot })
+}
+export default defineConfig(async ({ mode }) => {
+  const { createModuleViteConfig } = await import(tool('module-vite-config.mjs'))
+  const env = loadEnv(mode, applicationRoot, 'VITE_')
+  if (
+    env.VITE_SUPABASE_URL !== 'https://jupuypvmgjpnpntfetqv.supabase.co' ||
+    !env.VITE_SUPABASE_KEY?.startsWith('sb_publishable_')
+  )
+    throw new Error('请配置 Fishing 项目的地址和可公开密钥')
+  const config = await createModuleViteConfig({
+    appCode: 'fishing',
+    applicationRoot,
+    platformRoot,
+    mode,
+    defaultPort: 3026,
+    inheritPlatformEnv: false,
+    // Pro delegates account and permissions to the host. Fishing owns its own Auth client.
+    authSessionMode: 'server'
+  })
+  return {
+    ...config,
+    publicDir: false,
+    resolve: {
+      ...config.resolve,
+      alias: [
+        {
+          find: /^@\/router(?:\/index)?$/,
+          replacement: path.join(applicationRoot, 'src/router/index.ts')
+        },
+        ...Object.entries(config.resolve.alias as Record<string, string>).map(
+          ([find, replacement]) => ({ find, replacement })
+        )
+      ]
+    },
+    optimizeDeps: {
+      ...config.optimizeDeps,
+      exclude: [...config.optimizeDeps.exclude, 'art-supabase-pro']
+    },
+    build: { ...config.build, outDir: env.VITE_OUT_DIR || 'dist' }
+  }
+})

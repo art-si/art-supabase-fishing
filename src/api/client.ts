@@ -1,0 +1,66 @@
+import { createClient } from '@supabase/supabase-js'
+
+export const fishing = createClient(
+  import.meta.env.VITE_SUPABASE_URL,
+  import.meta.env.VITE_SUPABASE_KEY,
+  {
+    auth: {
+      storageKey: 'fishing-console-auth',
+      storage: window.sessionStorage,
+      flowType: 'pkce',
+      detectSessionInUrl: false
+    }
+  }
+)
+
+const errors: Record<string, string> = {
+  FORBIDDEN: '当前钓友账号没有管理权限，请联系站点管理员。',
+  NOT_AUTHENTICATED: '登录已失效，请重新登录。',
+  NOT_FOUND: '内容已撤回或不可见，请刷新列表。',
+  REVIEW_CONFLICT: '内容或权限已经变化，请重新读取后再处理。',
+  ZONE_CONFLICT: '提醒已变化，请重新读取。',
+  INVALID_TRANSITION: '当前状态不支持这项操作，请刷新后重试。',
+  SELF_REVIEW: '不能处理自己的内容或权限。',
+  SELF_REPORT_REVIEW: '相关举报须交给其他审核员处理。',
+  COMMENTS_DISABLED: '全站评论已关闭，暂时无法执行此操作。',
+  ZONE_EXPIRED: '此禁钓提醒已过期，请核实有效期。',
+  INVALID_INPUT: '请核对输入内容，再试一次。',
+  RATE_LIMIT: '操作过于频繁，请稍后再试。',
+  invalid_credentials: '账号或密码不正确，请重新输入。',
+  email_not_confirmed: '请先在邮箱完成验证。',
+  email_exists: '该邮箱已关联其他账号。',
+  email_address_invalid: '请检查邮箱地址。',
+  otp_expired: '验证码或链接已过期，请重新发送。',
+  over_email_send_rate_limit: '邮件已达发送上限，请稍后再试。',
+  over_sms_send_rate_limit: '请稍后再获取验证码。',
+  over_request_rate_limit: '请求过于频繁，请稍后再试。',
+  PASSWORD_INCORRECT: '钓友号或密码不正确。'
+}
+export class FishingError extends Error {
+  constructor(
+    public code: string,
+    fallback: string
+  ) {
+    super(errors[code] || fallback)
+  }
+}
+export function feedback(error: unknown, fallback = '请求未完成，请检查网络后重试。') {
+  return error instanceof FishingError ? error.message : fallback
+}
+export async function rpc(
+  name: 'fishing_admin' | 'fishing_moderation' | 'fishing_reports' | 'fishing_zones_write',
+  action: string,
+  payload: Record<string, unknown> = {}
+): Promise<unknown> {
+  const { data, error } = await fishing.rpc(name, { action, payload })
+  if (error) {
+    const code = errors[error.message] ? error.message : error.code
+    if (['FORBIDDEN', 'NOT_AUTHENTICATED', 'PGRST301', 'PGRST303'].includes(code))
+      window.dispatchEvent(new Event('fishing-access-changed'))
+    throw new FishingError(code, '操作没有完成，请重新加载数据后重试。')
+  }
+  return data
+}
+export const isObject = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v)
+export const str = (value: unknown) => (typeof value === 'string' ? value : '')

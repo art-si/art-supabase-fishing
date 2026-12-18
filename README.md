@@ -1,39 +1,48 @@
-# art-supabase-fishing
+# 钓友集社区管理后台
 
-#### 介绍
-{**以下是 Gitee 平台说明，您可以替换此简介**
-Gitee 是 OSCHINA 推出的基于 Git 的代码托管平台（同时支持 SVN）。专为开发者提供稳定、高效、安全的云端软件开发协作平台
-无论是个人、团队、或是企业，都能够用 Gitee 实现代码托管、项目管理、协作开发。企业项目请看 [https://gitee.com/enterprises](https://gitee.com/enterprises)}
+独立的 Vue 3 + TypeScript Web 应用，消费 art-supabase-pro 的固定版本。品牌与业务数据归钓友集所有，账号、文件和数据库指向移动端使用的 Fishing 项目。无需企业 Pro、单点登录或 BFF 服务。
 
-#### 软件架构
-软件架构说明
+## 本地运行
 
+使用 Node.js 22.21+ 和 pnpm 11.28.2。工作区中的 .env.local 仅用于本机，其他检出请从 .env.example 创建并填入 Fishing 的公开密钥（sb_publishable_ 开头）。不要传入其他项目的环境变量。
 
-#### 安装教程
+```powershell
+pnpm install --frozen-lockfile
+pnpm dev
+```
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+开发地址为 http://127.0.0.1:3026/ 。构建命令为 pnpm build，输出 dist/。支持静态 HTTPS 站点和 Hash 路由。部署在子目录时设置 VITE_BASE_URL 为以斜线开始和结束的目录。发布前在 Fishing Auth 的 Redirect URLs 增加该站点的精确根地址（含子目录与末尾斜线），不改移动端已有跳转配置。
 
-#### 使用说明
+## 登录和邮箱
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+1. 在钓友集移动端注册，使用已有手机号、钓友号和原密码，或使用已注册手机号接收短信验证码。本后台不注册账号。
+2. 进入「管理与安全 → 账号安全」，输入邮箱并发送验证邮件。按照邮件完成确认。如果邮件提供验证码，也可以在绑定页填写验证码。换绑可能需要同时在新旧邮箱确认。
+3. 回到原登录窗口刷新绑定状态。下次可使用已验证邮箱和原密码。仅使用短信登录且尚无密码的用户先在移动端设置密码。邮箱登录依赖 Fishing Auth 密码能力，不自动合并其他已有账号。
+4. 未开通管理权限的账号登录后只显示本人的账号安全页。管理会话与移动端分开，退出仅作用于本次 Web 登录。
 
-#### 参与贡献
+## 功能与权限
 
-1.  Fork 本仓库
-2.  新建 Feat_xxx 分支
-3.  提交代码
-4.  新建 Pull Request
+| 区域 | 操作 |
+| --- | --- |
+| 工作台 | 查看待处理和今日新增，进入对应队列 |
+| 钓鱼圈、评论、钓位 | 搜索、筛选、阅读材料、处理待审、隐藏或恢复，按当前状态决定操作 |
+| 修改稿 | 对照已发布版本，审核后替换或退回 |
+| 举报与纠错 | 查看举报、变化提示和当前内容，隐藏并结案、保留并结案或按内容不可用结案 |
+| 钓位讨论 | 查看讨论和回复，隐藏或恢复，处理结果同步影响回复引用、统计和媒体 |
+| 禁钓提醒 | 核对来源、时间和反馈，按移动端规则审核或撤下社区提醒 |
+| 官方禁钓区、线索 | 查看来源，站点管理员可控制公告展示、撤下线索或送回核验 |
+| 钓友管理 | 站点管理员按钓友号、昵称或完整手机号、邮箱查找，查看社区内容，授予或撤销审核员，限制发言 1、7、30 天或提前解除 |
+| 社区设置 | 站点管理员管理全站评论开关，调整前核对其对历史展示的影响 |
+| 操作记录 | 核对处理人、时间、结果和原因。普通审核员不可见用户授权及社区设置记录 |
 
+限制发言保留已有内容、登录和举报渠道。该功能限制新的社区发布、公开内容修改和评论，不删除账号。授予最高权限由数据库所有者在核实身份后执行，管理页不能提权为站点管理员。管理员不能处理自己的内容和举报。
 
-#### 特技
+## 后端
 
-1.  使用 Readme\_XXX.md 来支持不同的语言，例如 Readme\_en.md, Readme\_zh.md
-2.  Gitee 官方博客 [blog.gitee.com](https://blog.gitee.com)
-3.  你可以 [https://gitee.com/explore](https://gitee.com/explore) 这个地址来了解 Gitee 上的优秀开源项目
-4.  [GVP](https://gitee.com/gvp) 全称是 Gitee 最有价值开源项目，是综合评定出的优秀开源项目
-5.  Gitee 官方提供的使用手册 [https://gitee.com/help](https://gitee.com/help)
-6.  Gitee 封面人物是一档用来展示 Gitee 会员风采的栏目 [https://gitee.com/gitee-stars/](https://gitee.com/gitee-stars/)
+基于已存在的移动端 Fishing 数据库。supabase/migrations 仅保存本项目增加的结构，需要在已有移动端数据结构的数据库中执行。管理台通过 fishing_admin 读取受限目录和提交站点管理操作。既有发布、举报、禁钓提醒决定复用 fishing_moderation、fishing_reports、fishing_zones_write。媒体走 fishing-media 存储桶短时签名。没有任何浏览器端服务密钥。
+
+## 验证
+
+- pnpm check 执行公共包边界、类型、代码风格、界面规则与策略单元测试。
+- pnpm build 后运行 pnpm test:e2e。使用 Playwright 的 Chromium，必要时先执行 pnpm exec playwright install chromium。用例拦截 Supabase 请求，使用合成资料，不发送短信、邮件或真实审核决定。
+- supabase/tests 为仅限数据库所有者运行的事务断言，需已有站点管理员及普通账号。脚本结尾回滚，不可截断执行。
