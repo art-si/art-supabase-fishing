@@ -1,25 +1,33 @@
 <template>
   <ArtSectionCard :title="heading" :subtitle="subtitle">
+    <template #actions><slot name="actions" /></template>
     <div class="space-y-3 text-sm">
-      <h3 class="break-all font-semibold">{{ item.title || '内容详情' }}</h3>
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <h3 class="min-w-0 flex-1 whitespace-pre-wrap break-words font-semibold leading-6">{{
+          item.title || '内容详情'
+        }}</h3>
+        <ElTag v-if="item.status" round :type="tone(item.status)">{{ label(item.status) }}</ElTag>
+      </div>
       <p
         v-if="item.body && item.body !== item.title"
         class="whitespace-pre-wrap break-words leading-6"
         >{{ item.body }}</p
       >
-      <dl v-if="Object.keys(item.details).length" class="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2">
-        <template v-for="(value, key) in item.details" :key="key"
-          ><dt class="text-g-600">{{ key }}</dt
-          ><dd class="break-words">{{ value }}</dd></template
-        >
-      </dl>
+      <ArtDescriptions
+        v-if="facts.length"
+        :data="item.details"
+        :items="facts"
+        :columns="2"
+        :mobile-columns="1"
+        :label-width="108"
+      />
       <a
         v-if="item.source"
-        class="text-theme"
+        class="art-icon-label text-theme"
         :href="item.source"
         target="_blank"
         rel="noopener noreferrer"
-        >查看来源</a
+        ><ArtSvgIcon icon="ri:external-link-line" />查看来源</a
       >
       <div v-if="item.media.length" class="flex flex-wrap gap-3">
         <template v-for="(file, index) in item.media" :key="index">
@@ -55,13 +63,14 @@
 </template>
 <script setup lang="ts">
   import type { Evidence } from '@fishing/api/catalog'
-  import { displayTime, label } from '@fishing/domain/catalog'
+  import { displayTime, label, tone } from '@fishing/domain/catalog'
   const { item } = defineProps<{ item: Evidence; heading: string }>()
   const emit = defineEmits<{ unavailable: [] }>()
+  const facts = computed(() =>
+    Object.entries(item.details).map(([key, value]) => ({ key, label: key, value }))
+  )
   const subtitle = computed(() =>
-    [item.author, item.handle, displayTime(item.time), item.status && label(item.status)]
-      .filter((s) => s && s !== '—')
-      .join(' · ')
+    [item.author, item.handle, displayTime(item.time)].filter((s) => s && s !== '—').join(' · ')
   )
   const images = computed(() => item.media.filter((f) => f.url && !f.video).map((f) => f.url))
 </script>

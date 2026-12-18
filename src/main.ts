@@ -46,7 +46,7 @@ async function start() {
       },
       hasRole: (role) =>
         role === 'owner' ? staff.value?.owner === true : role === 'moderator' && !!staff.value,
-      account: { user: () => staff.value, logout }
+      account: { user: () => (staff.value ? { ...staff.value, avatar: logo } : undefined), logout }
     }
   })
 }

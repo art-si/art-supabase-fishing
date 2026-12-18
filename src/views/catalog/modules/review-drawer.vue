@@ -1,85 +1,96 @@
 <template>
-  <ArtDrawer ref="drawer" :loading="loading" :show-footer="false" size="min(680px, 100vw)">
-    <div class="space-y-4">
-      <ElAlert v-if="loadError" :title="loadError" type="error" :closable="false" show-icon />
-      <template v-if="detail">
-        <ElAlert
-          v-if="section === 'comments' && detail.status === 'hidden' && !staff?.comments"
-          type="warning"
-          :closable="false"
-          title="当前评论已隐藏。全站重新开启评论后才能恢复。"
-        />
-        <ElAlert
-          v-if="detail.self && section !== 'history'"
-          type="info"
-          :closable="false"
-          show-icon
-          :title="
-            section === 'users' ? '不能更改自己的权限。' : '与当前账号相关，请交由其他审核员处理。'
-          "
-        />
-        <ArtSectionCard v-if="detail.report" title="举报说明" :subtitle="label(detail.status)">
-          <p class="whitespace-pre-wrap break-words">{{ detail.report.reason }}</p>
-          <p v-if="detail.report.resolution" class="mt-3 break-words"
-            >处理结果 · {{ detail.report.resolution }}</p
-          >
+  <ArtDrawer ref="drawer" :loading="loading" :confirm-disabled="!ready" size="min(760px, 100vw)">
+    <ArtAsyncState :error="loadError" :min-height="280" @retry="reload">
+      <div class="business-workspace-page">
+        <template v-if="detail">
           <ElAlert
-            v-if="detail.report.changed"
-            class="mt-3"
+            v-if="section === 'comments' && detail.status === 'hidden' && !staff?.comments"
             type="warning"
             :closable="false"
-            title="内容已在举报后更新，请按当前版本复核。"
+            title="当前评论已隐藏。全站重新开启评论后才能恢复。"
+          />
+          <ElAlert
+            v-if="detail.self && section !== 'history'"
+            type="info"
+            :closable="false"
+            show-icon
+            :title="
+              section === 'users'
+                ? '不能更改自己的权限。'
+                : '与当前账号相关，请交由其他审核员处理。'
+            "
+          />
+          <ArtSectionCard v-if="detail.report" title="举报说明">
+            <template #actions
+              ><ElTag :type="tone(detail.status)" round>{{ label(detail.status) }}</ElTag></template
+            >
+            <p class="whitespace-pre-wrap break-words">{{ detail.report.reason }}</p>
+            <p v-if="detail.report.resolution" class="mt-3 break-words"
+              >处理结果 · {{ detail.report.resolution }}</p
+            >
+            <ElAlert
+              v-if="detail.report.changed"
+              class="mt-3"
+              type="warning"
+              :closable="false"
+              title="内容已在举报后更新，请按当前版本复核。"
+            />
+          </ArtSectionCard>
+          <ContentEvidence
+            :item="detail.content"
+            :heading="
+              detail.original ? '本次修改' : detail.report ? '当前内容' : page.heading + '详情'
+            "
+            @unavailable="mediaFailed = true"
+          >
+            <template #actions>
+              <ElButton :disabled="busy || loading" @click="reload"
+                ><ArtSvgIcon icon="ri:refresh-line" />重新读取</ElButton
+              >
+            </template>
+          </ContentEvidence>
+          <ContentEvidence
+            v-if="detail.original"
+            :item="detail.original"
+            heading="原发布版本"
+            @unavailable="mediaFailed = true"
+          />
+          <div v-if="section === 'users' && detail.content.handle" class="flex flex-wrap gap-4">
+            <ElButton
+              v-for="key in ['posts', 'comments', 'spots', 'discussions']"
+              :key="key"
+              link
+              type="primary"
+              @click="openAuthor(key)"
+              >查看{{ sections[key].heading }}</ElButton
+            >
+          </div>
+          <ElAlert
+            v-if="mediaFailed"
+            type="warning"
+            title="附件加载失败，请重新读取后再通过或保留内容。"
+            :closable="false"
+          />
+        </template>
+        <ArtSectionCard v-if="actions.length" title="处理决定" :subtitle="hint">
+          <ArtForm
+            v-model="form"
+            root-class="p-0!"
+            label-position="top"
+            :span="24"
+            :items="items"
+          />
+          <ElAlert
+            v-if="saveError"
+            class="mb-3"
+            type="error"
+            :title="saveError"
+            :closable="false"
+            show-icon
           />
         </ArtSectionCard>
-        <ContentEvidence
-          :item="detail.content"
-          :heading="detail.original ? '本次修改' : detail.report ? '当前内容' : page.title"
-          @unavailable="mediaFailed = true"
-        />
-        <ContentEvidence
-          v-if="detail.original"
-          :item="detail.original"
-          heading="原发布版本"
-          @unavailable="mediaFailed = true"
-        />
-        <div v-if="section === 'users' && detail.content.handle" class="flex flex-wrap gap-4">
-          <ElButton
-            v-for="key in ['posts', 'comments', 'spots', 'discussions']"
-            :key="key"
-            link
-            type="primary"
-            @click="openAuthor(key)"
-            >查看{{ sections[key].heading }}</ElButton
-          >
-        </div>
-        <ElAlert
-          v-if="mediaFailed"
-          type="warning"
-          title="附件加载失败，请重新读取后再通过或保留内容。"
-          :closable="false"
-        />
-      </template>
-      <ElButton :disabled="busy || loading" @click="reload"
-        ><ArtSvgIcon icon="ri:refresh-line" />重新读取</ElButton
-      >
-      <ArtSectionCard v-if="actions.length" title="处理决定" :subtitle="hint">
-        <ArtForm v-model="form" label-position="top" :span="24" :items="items" />
-        <ElAlert
-          v-if="saveError"
-          class="mb-3"
-          type="error"
-          :title="saveError"
-          :closable="false"
-          show-icon
-        />
-        <div class="flex flex-wrap items-center justify-end gap-2">
-          <ElButton :disabled="busy" @click="drawer?.handleClose()">取消</ElButton>
-          <ElButton type="primary" :disabled="!ready" :loading="busy" @click="submit">{{
-            active?.title || '提交决定'
-          }}</ElButton>
-        </div>
-      </ArtSectionCard>
-    </div>
+      </div>
+    </ArtAsyncState>
   </ArtDrawer>
 </template>
 <script setup lang="ts">
@@ -89,7 +100,8 @@
   import { staff } from '@fishing/api/account'
   import { feedback, FishingError } from '@fishing/api/client'
   import { review, submitReview, type Review } from '@fishing/api/catalog'
-  import { decisions, sections, sectionPath, label } from '@fishing/domain/catalog'
+  import { useAuth } from '@/hooks/core/useAuth'
+  import { decisions, sections, sectionPath, label, tone } from '@fishing/domain/catalog'
   import ContentEvidence from './content-evidence.vue'
   const { section } = defineProps<{ section: string }>()
   const emit = defineEmits<{ saved: [] }>()
@@ -107,7 +119,9 @@
   let version = 0,
     id = '',
     requestId = ''
+  const { hasAuth } = useAuth()
   const actions = computed(() => {
+    if (!hasAuth(section + ':Manage')) return []
     const d = detail.value
     if (d && section === 'comments' && d.status === 'hidden' && !staff.value?.comments) return []
     return d ? decisions(section, d.status, !!staff.value?.owner, d.self, d.report) : []
@@ -147,11 +161,21 @@
       type: 'textarea',
       props: {
         maxlength: 500,
+        rows: 3,
+        showWordLimit: true,
         placeholder: '请填写处理依据，最多 500 字',
         disabled: busy.value || stale.value
       }
     }
   ])
+  watch([actions, active], ([choices, choice]) => {
+    drawer.value?.setOptions({
+      showConfirmButton: choices.length > 0,
+      cancelText: choices.length ? '取消' : '关闭',
+      confirmText: choice?.title || '提交决定',
+      showFormFocusButton: choices.length > 0
+    })
+  })
   watch(
     form,
     () => {
@@ -198,8 +222,12 @@
       { id },
       {
         title: page.title,
-        subtitle: '详情与处理记录',
-        size: 'min(680px, 100vw)',
+        headerIcon: page.icon,
+        subtitle: page.description,
+        showConfirmButton: false,
+        cancelText: '关闭',
+        showFormFocusButton: false,
+        onConfirm: submit,
         onOpen: reload,
         onClose: () => !busy.value,
         onReset: clear
@@ -207,7 +235,7 @@
     )
   }
   async function submit() {
-    if (!ready.value || busy.value || !detail.value || !active.value) return
+    if (!ready.value || busy.value || !detail.value || !active.value) return false
     busy.value = true
     saveError.value = ''
     requestId ||= crypto.randomUUID()
@@ -223,12 +251,13 @@
         staff.value = { ...staff.value, comments: active.value.code === 'enable' }
       ElMessage.success('处理结果已保存')
       emit('saved')
-      await drawer.value?.handleClose(true)
+      return true
     } catch (e) {
       stale.value =
         e instanceof FishingError &&
         ['REVIEW_CONFLICT', 'INVALID_TRANSITION', 'NOT_FOUND', 'ZONE_CONFLICT'].includes(e.code)
       saveError.value = feedback(e)
+      return false
     } finally {
       busy.value = false
     }

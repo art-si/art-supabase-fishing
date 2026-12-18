@@ -3,10 +3,15 @@
     <BusinessWorkspaceHeader
       icon="ri:shield-check-line"
       title="账号安全"
+      eyebrow="ACCOUNT SECURITY"
       description="登录方式和移动端共用同一份钓友资料。"
       density="compact"
     >
-      <template #actions><ElButton @click="leave">退出登录</ElButton></template>
+      <template #actions
+        ><ElButton :disabled="busy" @click="leave"
+          ><ArtSvgIcon icon="ri:logout-box-r-line" />退出登录</ElButton
+        ></template
+      >
     </BusinessWorkspaceHeader>
     <ElAlert
       v-if="!staff"
@@ -17,12 +22,21 @@
     />
     <ArtSectionCard
       title="邮箱登录"
-      :subtitle="staff ? staff.name + ' · ' + staff.handle : '钓友集账号'"
+      subtitle="验证后可用邮箱和原密码登录，手机号和钓友号仍可使用。"
     >
-      <div class="max-w-xl">
-        <p class="mb-4 text-sm">{{
-          identity?.email ? '当前邮箱 · ' + identity.email : '暂未绑定邮箱'
-        }}</p>
+      <ArtEntitySummary
+        :icon="identity?.email ? 'ri:mail-check-line' : 'ri:mail-line'"
+        :title="identity?.email ? '当前邮箱 · ' + identity.email : '暂未绑定邮箱'"
+        :description="staff ? staff.name + ' · ' + staff.handle : '钓友集账号'"
+        spaced
+      >
+        <template #aside>
+          <ElTag round :type="pendingMail ? 'warning' : identity?.email ? 'success' : 'info'">{{
+            pendingMail ? '待验证' : identity?.email ? '已绑定' : '未绑定'
+          }}</ElTag>
+        </template>
+      </ArtEntitySummary>
+      <div class="max-w-2xl">
         <ElAlert
           v-if="message"
           class="mb-4"
@@ -31,15 +45,26 @@
           :closable="false"
           show-icon
         />
-        <ArtForm v-model="form" :items="items" :span="24" label-position="top" @submit="submit" />
+        <ArtForm
+          v-model="form"
+          root-class="p-0!"
+          :items="items"
+          :span="24"
+          label-position="top"
+          @submit="submit"
+        />
         <div class="flex flex-wrap items-center gap-3">
-          <ElButton type="primary" :loading="busy" @click="submit">{{
-            form.code ? '验证邮箱' : '发送验证邮件'
-          }}</ElButton>
-          <ElButton :disabled="busy" @click="refresh">已完成验证，刷新状态</ElButton>
+          <ElButton type="primary" :loading="busy" @click="submit"
+            ><ArtSvgIcon :icon="form.code ? 'ri:mail-check-line' : 'ri:mail-send-line'" />{{
+              form.code ? '验证邮箱' : '发送验证邮件'
+            }}</ElButton
+          >
+          <ElButton v-if="pendingMail" :disabled="busy" @click="refresh"
+            ><ArtSvgIcon icon="ri:refresh-line" />已完成验证，刷新状态</ElButton
+          >
         </div>
         <p class="mt-5 text-sm leading-6 text-g-700"
-          >请在邮件里确认地址。更换邮箱时请同时检查新旧邮箱。验证完成后，使用该邮箱和钓友集原密码登录，钓友号与手机号仍可使用。</p
+          >请点击验证邮件中的链接，再回到此页刷新。更换邮箱时请同时检查新旧邮箱。</p
         >
         <p class="mt-2 text-sm text-g-700">尚未设置密码的账号，请先在移动端设置密码。</p>
       </div>

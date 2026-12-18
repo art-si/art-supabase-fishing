@@ -4,40 +4,26 @@
       title="社区工作台"
       :description="who"
       icon="ri:dashboard-line"
-      density="compact"
+      eyebrow="COMMUNITY OVERVIEW"
+      :tags="[
+        {
+          label: staff?.comments ? '评论已开启' : '评论已关闭',
+          type: staff?.comments ? 'success' : 'info'
+        }
+      ]"
+      :metrics="metrics"
       refreshable
       :refresh-loading="loading"
       @refresh="refresh"
+      @metric-click="openQueue"
     />
-    <ArtSectionCard title="待处理" :loading="loading" :error="error" @retry="refresh">
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <router-link
-          v-for="id in tasks"
-          :key="id"
-          :to="{ path: sectionPath(id), query: { state: 'pending' } }"
-          class="flex flex-col gap-3 rounded-lg bg-g-100 p-4 hover:text-theme"
-        >
-          <span class="art-icon-label text-sm"
-            ><ArtSvgIcon :icon="sections[id].icon" />{{ sections[id].title }}</span
-          >
-          <span class="flex items-center justify-between"
-            ><strong class="text-3xl tabular-nums">{{ stats[id]?.waiting || 0 }}</strong
-            ><ArtSvgIcon icon="ri:arrow-right-line"
-          /></span>
-        </router-link>
-      </div>
-    </ArtSectionCard>
     <ArtSectionCard
-      v-if="!error"
       title="社区概况"
       subtitle="今日新增按北京时间统计，仅计入可管理的记录。"
       :loading="loading"
+      :error="error"
+      @retry="refresh"
     >
-      <template #actions
-        ><ElTag :type="staff?.comments ? 'success' : 'info'">{{
-          staff?.comments ? '评论已开启' : '评论已关闭'
-        }}</ElTag></template
-      >
       <ArtTable
         :data="rows"
         :columns="columns"
@@ -50,7 +36,9 @@
   </div>
 </template>
 <script setup lang="tsx">
-  import { ElButton } from 'element-plus'
+  import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
+  import type { BusinessWorkspaceMetric } from '@/components/business/business-workspace-header/index.vue'
   import type { ColumnOption } from '@/types'
   import { overview, type Stats } from '@fishing/api/catalog'
   import { feedback } from '@fishing/api/client'
@@ -60,7 +48,33 @@
     stats = ref<Record<string, Stats>>({}),
     loading = ref(false),
     error = ref('')
-  const tasks = ['reports', 'updates', 'posts', 'spots', 'zones']
+  const queues = [
+    ['reports', '待处理举报', 'danger'],
+    ['posts', '待审动态', 'primary'],
+    ['spots', '待审钓位', 'success'],
+    ['updates', '待审修改稿', 'warning'],
+    ['zones', '待审禁钓提醒', 'info']
+  ] as const
+  const metrics = computed<BusinessWorkspaceMetric[]>(() =>
+    error.value
+      ? []
+      : queues
+          .filter(([id]) => staff.value?.pages.includes(id))
+          .map(([key, label, tone]) => ({
+            key,
+            label,
+            tone,
+            icon: sections[key].icon,
+            interactive: true,
+            loading: loading.value,
+            value: stats.value[key]?.waiting ?? 0,
+            description: '今日新增 ' + (stats.value[key]?.today ?? 0)
+          }))
+  )
+  function openQueue({ key }: BusinessWorkspaceMetric) {
+    if (key && staff.value?.pages.includes(key))
+      void router.push({ path: sectionPath(key), query: { state: 'pending' } })
+  }
   const who = computed(() =>
     [staff.value?.name, staff.value?.owner ? '站点管理员' : '审核员'].join(' · ')
   )
@@ -75,7 +89,17 @@
       }))
   )
   const columns: ColumnOption<{ name: string; id: string; total: number; today: number }>[] = [
-    { prop: 'name', label: '业务', minWidth: 140 },
+    {
+      prop: 'name',
+      label: '业务',
+      minWidth: 150,
+      formatter: (row) => (
+        <span class="art-icon-label">
+          <ArtSvgIcon class="text-theme" icon={sections[row.id].icon} />
+          {row.name}
+        </span>
+      )
+    },
     { prop: 'total', label: '总量', minWidth: 110 },
     { prop: 'today', label: '今日新增', minWidth: 116 },
     {
@@ -84,9 +108,14 @@
       fixed: 'right',
       width: 100,
       formatter: (row) => (
-        <ElButton type="primary" link onClick={() => router.push(sectionPath(row.id))}>
-          进入
-        </ElButton>
+        <ArtButtonTable
+          type="view"
+          icon="ri:arrow-right-line"
+          showLabel
+          label="进入"
+          permission={row.id + ':View'}
+          onClick={() => router.push(sectionPath(row.id))}
+        />
       )
     }
   ]

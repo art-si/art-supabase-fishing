@@ -327,3 +327,105 @@ test('owner can search users, must explain a grant and can control comments', as
   expect(calls).toHaveLength(2)
   expect(failures).toEqual([])
 })
+
+test('Pro login geometry, validation, theme and available sign-in methods', async ({ page }) => {
+  const { failures } = await intercept(page)
+  await page.setViewportSize({ width: 1920, height: 878 })
+  await page.goto('/')
+  const form = page.locator('.auth-right-wrap .form')
+  await expect(form).toBeVisible()
+  await expect(page.locator('.capability-map article')).toHaveCount(4)
+  await expect(page.locator('.capability-map')).toBeVisible()
+  await expect(page.locator('.login-vision')).not.toContainText('运输')
+  await expect(form.locator('.auth-channels__button')).toHaveCount(3)
+  await expect(form.locator('.el-input__prefix')).toHaveCount(2)
+  await expect(form.locator('.el-checkbox')).toBeVisible()
+  await page.screenshot({ path: '.artifacts/pro-login.png', animations: 'disabled' })
+  const box = await form.boundingBox()
+  expect(box?.width).toBeCloseTo(480, 0)
+  expect(box?.x).toBeCloseTo(1270, 0)
+  await page.getByPlaceholder('请输入手机号、钓友号或已验证邮箱').fill(email)
+  await page.getByRole('button', { name: '登录', exact: true }).click()
+  await expect(form.locator('.el-form-item__error')).toHaveText('请输入密码')
+  await page.screenshot({ path: '.artifacts/pro-validation.png', animations: 'disabled' })
+  await page.getByRole('button', { name: '切换到深色模式' }).click()
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await expect(form.locator('[name=username]')).toHaveValue(email)
+  await page.getByRole('button', { name: '使用邮箱登录' }).click()
+  await expect(page.getByPlaceholder('请输入已验证邮箱')).toBeFocused()
+  await page.screenshot({ path: '.artifacts/pro-dark.png', animations: 'disabled' })
+  await page.getByRole('button', { name: '使用钓友号登录' }).click()
+  await expect(page.getByPlaceholder('请输入钓友号')).toBeFocused()
+  await page.setViewportSize({ width: 390, height: 720 })
+  await expect(page.locator('.capability-map')).not.toBeVisible()
+  await page.getByRole('button', { name: '忘记密码' }).click()
+  await expect(page.getByText('使用手机号找回账号')).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: '使用短信验证码登录' }).click()
+  await expect(page.getByPlaceholder('请输入短信验证码')).toBeVisible()
+  await page.getByRole('button', { name: '在钓友集注册' }).click()
+  await expect(page.getByText('在钓友集 App 注册')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).not.toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  expect(failures).toEqual([])
+})
+
+test('workspace metrics, narrow drawer, recovery and account security', async ({ page }) => {
+  const { state, failures } = await intercept(page)
+  await login(page)
+  await page.locator('.business-workspace-header__metric').filter({ hasText: '待处理举报' }).click()
+  await expect(page).toHaveURL(/reports.*pending/)
+  await page.getByRole('button', { name: '审核', exact: true }).first().click()
+  const drawer = page.locator('.art-drawer:visible').last()
+  await expect(drawer.locator('.art-descriptions')).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(drawer.getByRole('button', { name: '提交决定' })).toBeInViewport()
+  await page.screenshot({ path: '.artifacts/report-phone.png', animations: 'disabled' })
+  await page.keyboard.press('Escape')
+  await expect(drawer).not.toBeVisible()
+  await page.setViewportSize({ width: 1280, height: 800 })
+  state.empty = true
+  await page.goto('/#/community/comments')
+  await expect(page.getByText('暂无匹配的记录').first()).toBeVisible()
+  await page.screenshot({ path: '.artifacts/comments-empty.png', animations: 'disabled' })
+  state.empty = false
+  state.offline = true
+  await page.goto('/#/community/posts')
+  await expect(page.locator('.art-table-query__error-state')).toBeVisible()
+  state.offline = false
+  await page.locator('.art-table-query__error-state button').first().click()
+  await expect(page.getByText(row.title).first()).toBeVisible()
+  await page.goto('/#/system/security')
+  await expect(page.getByText('暂未绑定邮箱')).toBeVisible()
+  await page.screenshot({ path: '.artifacts/security.png', animations: 'disabled' })
+  await page.getByRole('button', { name: '退出登录' }).click()
+  await expect(page.getByPlaceholder('请输入手机号、钓友号或已验证邮箱')).toHaveValue(email)
+  expect(failures).toEqual([])
+})
+
+test('stale login page reloads the workspace without resubmitting credentials', async ({
+  page
+}) => {
+  const { events } = await intercept(page)
+  let interrupted = false
+  let reloaded = false
+  await page.route('**/*', (route) => {
+    const request = route.request()
+    if (interrupted && request.isNavigationRequest()) reloaded = true
+    // Simulate a deployment that removed the old document's entire module graph.
+    if (
+      !reloaded &&
+      request.resourceType() === 'script' &&
+      events.some((path) => path.endsWith('/fishing_admin'))
+    ) {
+      interrupted = true
+      return route.abort('failed')
+    }
+    return route.fallback()
+  })
+  await login(page, '13800000000')
+  await expect(page.getByText('社区概况', { exact: true })).toBeVisible({ timeout: 60000 })
+  expect(reloaded).toBe(true)
+  expect(events.filter((path) => path.endsWith('/token'))).toHaveLength(1)
+  expect(page.url()).not.toContain('__route_reload')
+})

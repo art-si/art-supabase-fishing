@@ -3,6 +3,7 @@
     <BusinessWorkspaceHeader
       :title="page.title"
       :description="page.description"
+      :eyebrow="groupTitle[page.group]"
       :icon="page.icon"
       density="compact"
     >
@@ -28,9 +29,13 @@
         :search-items="search"
         :search-bar-props="{ showExpand: false, span: 7 }"
         :table-header-props="{ layout: 'refresh,size' }"
-        :table-props="{ rowKey: 'id', stripe: false }"
-      >
-      </ArtTableQuery>
+        :table-props="{
+          rowKey: 'id',
+          stripe: false,
+          emptyText: '暂无匹配的记录',
+          emptyDescription: search.length ? '可调整筛选条件或重置查询。' : '请刷新后重试。'
+        }"
+      />
     </div>
     <ReviewDrawer ref="drawer" :section="section" @saved="tableRef?.refreshData()" />
   </div>
@@ -39,12 +44,18 @@
   import type { ColumnOption } from '@/types'
   import type { ArtTableQueryExpose } from '@/components/core/tables/art-table-query/index.vue'
   import type { SearchFormItem } from '@/components/core/forms/art-search-bar/index.vue'
-  import { ElButton, ElTag } from 'element-plus'
+  import { ElTag } from 'element-plus'
+  import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import { getPage, type Row } from '@fishing/api/catalog'
   import { staff } from '@fishing/api/account'
   import { displayTime, label, sections, tone } from '@fishing/domain/catalog'
   import ReviewDrawer from './review-drawer.vue'
   const { section } = defineProps<{ section: string }>()
+  const groupTitle: Record<string, string> = {
+    community: 'COMMUNITY MODERATION',
+    waters: 'FISHING WATERS',
+    system: 'ADMINISTRATION'
+  }
   const page = sections[section],
     route = useRoute()
   const drawer = ref<InstanceType<typeof ReviewDrawer>>(),
@@ -100,7 +111,7 @@
         minWidth: 240,
         formatter: (row) => (
           <div class="py-1">
-            <p class="line-clamp-2 break-all font-semibold text-g-900">
+            <p class="line-clamp-2 break-all font-semibold text-g-900" title={row.title}>
               {row.title || '未填写标题'}
             </p>
             {row.summary && row.summary !== row.title && (
@@ -119,7 +130,9 @@
         minWidth: 160,
         formatter: (row) => (
           <div>
-            <p class="line-clamp-1 break-all">{row.author || '已注销'}</p>
+            <p class="line-clamp-1 break-all" title={row.author}>
+              {row.author || '已注销'}
+            </p>
             <span class="text-xs text-g-600">{row.handle}</span>
           </div>
         )
@@ -148,11 +161,16 @@
       prop: 'operation',
       label: '操作',
       fixed: 'right',
-      width: 94,
+      width: 110,
       formatter: (row) => (
-        <ElButton link type="primary" onClick={() => drawer.value?.handleOpen(row.id)}>
-          {row.state === 'pending' ? '审核' : '查看'}
-        </ElButton>
+        <ArtButtonTable
+          type="view"
+          showLabel
+          permission={section + ':View'}
+          label={row.state === 'pending' ? '审核' : '查看'}
+          icon={row.state === 'pending' ? 'ri:checkbox-circle-line' : 'ri:eye-line'}
+          onClick={() => drawer.value?.handleOpen(row.id)}
+        />
       )
     })
     return items
