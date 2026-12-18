@@ -12,6 +12,14 @@ export const names: Record<string, string> = {
   muted: '限制发言',
   suspended: '已停用',
   active: '正常',
+  edit_content: '编辑内容',
+  delete_content: '删除内容',
+  posts: '钓鱼圈',
+  comments: '评论管理',
+  updates: '修改稿',
+  reports: '举报与纠错',
+  zones: '禁钓提醒',
+  spots: '钓位管理',
   edit_profile: '编辑资料',
   disable_account: '停用账号',
   enable_account: '恢复账号',
@@ -32,7 +40,9 @@ export const names: Record<string, string> = {
   official: '官方禁钓区',
   lead: '钓位线索',
   report: '举报',
-  settings: '社区设置',
+  settings: '评论设置',
+  comment_policy: '修改评论设置',
+  comment_access: '调整个人评论权限',
   dictionaries: '业务字典',
   save_option: '更新字典',
   new: '新增',
@@ -68,6 +78,7 @@ export const tone = (code: string) => {
       'hide',
       'suspended',
       'disable_account',
+      'delete_content',
       'delete_account'
     ].includes(code)
   )
@@ -171,16 +182,8 @@ export const sections: Record<string, Section> = {
     icon: 'ri:group-line',
     group: 'system',
     heading: '钓友',
-    description: '编辑钓友资料，管理账号状态、审核权限和发言限制。',
+    description: '管理钓友资料、账号状态、审核权限与评论设置。',
     states: ['active', 'suspended', 'muted', 'member', 'moderator', 'owner']
-  },
-  settings: {
-    title: '社区设置',
-    icon: 'ri:settings-3-line',
-    group: 'system',
-    heading: '设置项',
-    description: '全站设置立即作用于钓友集各端。请核实影响范围后提交。',
-    states: []
   },
   history: {
     title: '操作记录',
@@ -200,6 +203,12 @@ export const sections: Record<string, Section> = {
       'official',
       'users',
       'settings',
+      'posts',
+      'spots',
+      'comments',
+      'updates',
+      'reports',
+      'zones',
       'dictionaries'
     ]
   }
@@ -239,8 +248,7 @@ export function decisions(
     if (status === 'muted') return [pick('unmute')]
     return status === 'member' ? ['grant', 'mute1', 'mute7', 'mute30'].map((c) => pick(c)) : []
   }
-  if (section === 'settings')
-    return owner ? [pick(status === 'enabled' ? 'disable' : 'enable')] : []
+  if (section === 'settings') return []
   if (section === 'leads')
     return owner ? [pick(status === 'withdrawn' ? 'recheck' : 'withdraw')] : []
   if (section === 'official' && !owner) return []

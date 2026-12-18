@@ -1,8 +1,9 @@
 <template>
   <div class="business-workspace-page" :class="{ 'mx-auto max-w-2xl p-6': !staff }">
     <BusinessWorkspaceHeader
+      v-if="!embedded"
       icon="ri:shield-check-line"
-      title="账号安全"
+      title="账号与安全"
       eyebrow="ACCOUNT SECURITY"
       description="登录方式和移动端共用同一份钓友资料。"
       density="compact"
@@ -25,6 +26,7 @@
       subtitle="验证后可用邮箱和原密码登录，手机号和钓友号仍可使用。"
     >
       <ArtEntitySummary
+        class="[&_strong]:wrap-anywhere [&_strong]:whitespace-normal!"
         :icon="identity?.email ? 'ri:mail-check-line' : 'ri:mail-line'"
         :title="identity?.email ? '当前邮箱 · ' + identity.email : '暂未绑定邮箱'"
         :description="staff ? staff.name + ' · ' + staff.handle : '钓友集账号'"
@@ -51,20 +53,26 @@
           :items="items"
           :span="24"
           label-position="top"
-          @submit="submit"
+          @submit="submit()"
         />
         <div class="flex flex-wrap items-center gap-3">
-          <ElButton type="primary" :loading="busy" @click="submit"
+          <ElButton type="primary" :loading="busy" @click="submit()"
             ><ArtSvgIcon :icon="form.code ? 'ri:mail-check-line' : 'ri:mail-send-line'" />{{
-              form.code ? '验证邮箱' : '发送验证邮件'
+              form.code ? (identity?.email ? '验证新邮箱' : '验证邮箱') : '发送验证邮件'
             }}</ElButton
+          >
+          <ElButton
+            v-if="pendingMail && identity?.email && form.code"
+            :disabled="busy"
+            @click="submit(true)"
+            >验证原邮箱</ElButton
           >
           <ElButton v-if="pendingMail" :disabled="busy" @click="refresh"
             ><ArtSvgIcon icon="ri:refresh-line" />已完成验证，刷新状态</ElButton
           >
         </div>
         <p class="mt-5 text-sm leading-6 text-g-700"
-          >请点击验证邮件中的链接，再回到此页刷新。更换邮箱时请同时检查新旧邮箱。</p
+          >收到验证码请在此填写。若邮件只有链接，请点击后返回刷新，即使跳转失败也可核对结果。更换邮箱时请检查新旧邮箱。</p
         >
         <p class="mt-2 text-sm text-g-700">尚未设置密码的账号，请先在移动端设置密码。</p>
       </div>
@@ -83,6 +91,7 @@
   } from '@fishing/api/account'
   import { logout } from '@fishing/router'
   import { feedback } from '@fishing/api/client'
+  defineProps<{ embedded?: boolean }>()
   const form = ref({ email: pendingMail.value, code: '' }),
     message = ref(''),
     failed = ref(false),
@@ -105,9 +114,11 @@
           {
             key: 'code',
             type: 'input' as const,
-            label: '邮件验证码（邮件内有验证码时填写）',
+            label: '邮箱验证码',
             props: {
-              placeholder: '收到验证链接时请直接点击链接',
+              placeholder: '请输入邮件中的验证码',
+              inputmode: 'numeric',
+              maxlength: 10,
               autocomplete: 'one-time-code',
               disabled: busy.value
             }
@@ -130,6 +141,7 @@
     }
   }
   const leave = () => work(logout)
+  defineExpose({ leave, busy })
   async function check() {
     const wanted = pendingMail.value || form.value.email.trim().toLowerCase()
     await restore()
@@ -147,7 +159,19 @@
     }
   }
   const refresh = () => work(check)
-  const submit = () =>
+  watch(pendingMail, (pending, previous) => {
+    if (
+      pending ||
+      !previous ||
+      !identity.value?.email_confirmed_at ||
+      identity.value.email?.toLowerCase() !== previous.toLowerCase()
+    )
+      return
+    form.value = { email: '', code: '' }
+    failed.value = false
+    message.value = '邮箱已验证，可使用原登录密码。'
+  })
+  const submit = (original = false) =>
     work(async () => {
       if (form.value.code) {
         if (form.value.email.trim().toLowerCase() !== pendingMail.value) {
@@ -155,8 +179,13 @@
           message.value = '验证码与当前邮箱不匹配。'
           return
         }
-        await verifyBinding(form.value.code)
+        await verifyBinding(form.value.code, original)
+        form.value.code = ''
         await check()
+        if (pendingMail.value && identity.value?.email) {
+          failed.value = false
+          message.value = '请继续验证另一个邮箱。'
+        }
         return
       }
       await requestBinding(form.value.email)

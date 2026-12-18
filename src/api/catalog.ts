@@ -13,6 +13,8 @@ export interface Row {
   city: string
   method: string
   muted: boolean
+  commentLimited: boolean
+  avatarPath: string
   id: string
   kind: string
   title: string
@@ -79,10 +81,26 @@ export async function getPage(section: string, params: Record<string, unknown>) 
       city: str(row.city),
       method: str(row.method),
       muted: row.muted === true,
+      commentLimited: row.comment_limited === true,
+      avatarPath: str(row.avatar_path),
       own: row.own === true
     }
   })
   return { records, total: count(data.total), size: count(data.size), current: count(data.current) }
+}
+// Only sign visible page assets. A missing file must not block the user table.
+export async function userPortraits(rows: Row[]) {
+  const paths = rows
+    .filter((row) => !row.own && row.avatarPath && !row.avatarPath.includes('..'))
+    .map((row) => row.avatarPath)
+  const urls = new Map<string, string>()
+  if (paths.length) {
+    const { data } = await fishing.storage.from('fishing-media').createSignedUrls(paths, 300)
+    for (const file of data || []) {
+      if (file.path && file.signedUrl && !file.error) urls.set(file.path, file.signedUrl)
+    }
+  }
+  return urls
 }
 export interface Stats {
   today: number

@@ -21,7 +21,7 @@ test('never offer self-review, including site owner', () => {
 test('ordinary moderators cannot change site settings, roles or sources', () => {
   for (const key of ['users', 'settings', 'official', 'leads'])
     assert.deepEqual(codes(key, 'published'), [])
-  assert.deepEqual(codes('settings', 'disabled', true), ['enable'])
+  assert.deepEqual(codes('settings', 'disabled', true), [])
   assert.deepEqual(codes('users', 'moderator', true), ['revoke'])
   assert.deepEqual(codes('users', 'muted', true), ['unmute'])
   assert.deepEqual(codes('users', 'member', true), ['grant', 'mute1', 'mute7', 'mute30'])

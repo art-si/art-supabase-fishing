@@ -4,10 +4,10 @@
       <div class="business-workspace-page">
         <template v-if="detail">
           <ElAlert
-            v-if="section === 'comments' && detail.status === 'hidden' && !staff?.comments"
+            v-if="section === 'comments' && detail.status === 'hidden' && !staff?.postComments"
             type="warning"
             :closable="false"
-            title="当前评论已隐藏。全站重新开启评论后才能恢复。"
+            title="当前评论已隐藏。钓鱼圈重新开启评论后才能恢复。"
           />
           <ElAlert
             v-if="detail.self && section !== 'history'"
@@ -127,7 +127,8 @@
     if (section === 'users' && !manageRole.value) return []
     if (!hasAuth(section + ':Manage')) return []
     const d = detail.value
-    if (d && section === 'comments' && d.status === 'hidden' && !staff.value?.comments) return []
+    if (d && section === 'comments' && d.status === 'hidden' && !staff.value?.postComments)
+      return []
     if (!d) return []
     return decisions(section, d.status, !!staff.value?.owner, d.self, d.report).map((item) => {
       const code =
@@ -159,7 +160,6 @@
   )
   const hints: Record<string, string> = {
     users: '授权立即生效。限制发言不会删除历史内容，撤销审核员资格后才能限制发言。',
-    settings: '开关影响全站评论、回复、讨论和相关媒体，变更会记入操作记录。',
     reports: '处理说明对举报人可见，隐藏说明也会提供给作者。请勿泄露举报人信息。',
     leads: '重新核验不会直接发布。'
   }
@@ -228,10 +228,6 @@
       const result = await review(section, id)
       if (batch !== version) return
       detail.value = result
-      if (section === 'settings' && staff.value) {
-        staff.value = { ...staff.value, comments: result.status === 'enabled' }
-        form.value.decision = actions.value[0]?.code || ''
-      }
       mediaFailed.value = [...result.content.media, ...(result.original?.media || [])].some(
         (m) => !m.url
       )
@@ -274,8 +270,6 @@
         form.value.reason.trim(),
         requestId
       )
-      if (section === 'settings' && staff.value)
-        staff.value = { ...staff.value, comments: active.value.code === 'enable' }
       ElMessage.success('处理结果已保存')
       emit('saved')
       return true

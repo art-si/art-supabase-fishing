@@ -3,7 +3,7 @@ import { bootstrapRuntime } from '@/bootstrap-runtime'
 import { createWebsiteConfigDefaults } from '@/config/website-config-defaults'
 import { useWebsiteConfig } from '@/hooks/core/useWebsiteConfig'
 import { initRouter, logout } from './router'
-import { finishLink, staff, staffRole } from './api/account'
+import { avatarUrl, finishLink, staff, staffRole } from './api/account'
 import logo from './logo.png'
 import favicon from './favicon.png'
 const { setWebsiteConfig } = useWebsiteConfig()
@@ -54,7 +54,7 @@ async function start() {
                 name: staff.value.name,
                 // Pro uses this field as the external menu's secondary line only.
                 email: [staffRole(), staff.value.email].filter(Boolean).join(' · '),
-                avatar: logo
+                avatar: avatarUrl.value
               }
             : undefined,
         logout

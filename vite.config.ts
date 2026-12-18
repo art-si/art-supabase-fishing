@@ -2,6 +2,7 @@ import { realpathSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
+import { brandLoaderSvg } from './node_modules/art-supabase-pro/src/assets/svg/loading.ts'
 const applicationRoot = fileURLToPath(new URL('.', import.meta.url))
 const platformRoot = realpathSync(path.join(applicationRoot, 'node_modules/art-supabase-pro'))
 const tool = (file: string) => pathToFileURL(path.join(platformRoot, 'scripts', file)).href
@@ -29,7 +30,25 @@ export default defineConfig(async ({ mode }) => {
   })
   return {
     ...config,
-    publicDir: false,
+    plugins: [
+      ...config.plugins,
+      {
+        name: 'pro-startup',
+        transformIndexHtml: {
+          order: 'post',
+          handler(html: string) {
+            const shell = html.replace('<!-- pro-loader -->', brandLoaderSvg)
+            // Paint the inline loader before waiting for the app styles, in their original order.
+            const styles = /<link rel="stylesheet"[^>]*>/g
+            const links = shell.match(styles)
+            if (!links) return shell
+            return shell
+              .replace(styles, '')
+              .replace('<div id="app">', () => links.join('\n') + '\n    <div id="app">')
+          }
+        }
+      }
+    ],
     resolve: {
       ...config.resolve,
       alias: [

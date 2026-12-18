@@ -6,27 +6,25 @@
       :eyebrow="groupTitle[page.group]"
       :icon="page.icon"
       density="compact"
-      :tags="section === 'users' && staff?.owner ? [{ label: '站点管理员', type: 'primary' }] : []"
     >
       <template #actions>
         <BusinessTableWorkspaceActions :table="tableRef" />
-        <ElButton
-          v-if="commentPage && staff?.owner"
-          :type="staff.comments ? 'danger' : 'primary'"
-          :plain="staff.comments"
-          @click="settings?.handleOpen('comments')"
-        >
-          <ArtSvgIcon :icon="staff.comments ? 'ri:chat-off-line' : 'ri:chat-check-line'" />
-          {{ staff.comments ? '关闭全站评论' : '开启全站评论' }}
-        </ElButton>
+        <template v-if="manageUsers">
+          <ElButton @click="openSecurity"
+            ><ArtSvgIcon icon="ri:shield-check-line" />账号与安全</ElButton
+          >
+          <ElButton type="primary" @click="comments?.handleOpen()"
+            ><ArtSvgIcon icon="ri:chat-check-line" />评论设置</ElButton
+          >
+        </template>
       </template>
     </BusinessWorkspaceHeader>
     <ElAlert
-      v-if="commentPage && !staff?.comments"
+      v-if="commentPage && !channelOpen"
       :closable="false"
       show-icon
       type="warning"
-      title="全站评论已关闭。历史记录仍可审核，移动端不展示评论和附件。"
+      :title="closeText"
     />
     <div class="catalog-table business-workspace-content min-h-0 flex-1">
       <ArtTableQuery
@@ -49,13 +47,24 @@
         }"
       />
     </div>
-    <AccountDialog v-if="section === 'users'" ref="account" @saved="tableRef?.refreshData()" />
-    <ReviewDrawer
-      v-if="commentPage && staff?.owner"
-      ref="settings"
-      section="settings"
+    <ContentDialog
+      v-if="canEditContent"
+      ref="editor"
+      :section="section"
       @saved="tableRef?.refreshData()"
     />
+    <template v-if="manageUsers">
+      <AccountDialog ref="account" @saved="tableRef?.refreshData()" />
+      <CommentDialog ref="comments" @saved="tableRef?.refreshData()" />
+      <ArtDialog ref="security" :show-confirm-button="false" cancel-text="关闭">
+        <AccountSecurity embedded ref="securityForm" />
+        <template #footer-left>
+          <ElButton link :disabled="securityForm?.busy" @click="securityForm?.leave()">
+            <ArtSvgIcon icon="ri:logout-box-r-line" />退出登录
+          </ElButton>
+        </template>
+      </ArtDialog>
+    </template>
     <ReviewDrawer ref="drawer" :section="section" @saved="tableRef?.refreshData()" />
   </div>
 </template>
@@ -69,11 +78,15 @@
   import ArtButtonMore, {
     type ButtonMoreItem
   } from '@/components/core/forms/art-button-more/index.vue'
+  import type { ArtDialogExpose } from '@/components/core/dialogs/art-dialog/types'
+  import AccountSecurity from '@fishing/views/security/index.vue'
+  import CommentDialog from './comment-dialog.vue'
+  import ContentDialog from './content-dialog.vue'
   import AccountDialog from './account-dialog.vue'
   import { ElAvatar, ElTag } from 'element-plus'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
-  import { getPage, type Row } from '@fishing/api/catalog'
-  import { staff } from '@fishing/api/account'
+  import { getPage, userPortraits, type Row } from '@fishing/api/catalog'
+  import { avatarUrl, staff } from '@fishing/api/account'
   import { displayTime, label, sections, tone } from '@fishing/domain/catalog'
   import ReviewDrawer from './review-drawer.vue'
   const { section } = defineProps<{ section: string }>()
@@ -85,7 +98,50 @@
   const page = sections[section],
     route = useRoute()
   const commentPage = ['comments', 'discussions'].includes(section)
-  const settings = ref<InstanceType<typeof ReviewDrawer>>()
+  const canEditContent = computed(
+    () =>
+      !!staff.value?.owner &&
+      [
+        'posts',
+        'spots',
+        'comments',
+        'discussions',
+        'reports',
+        'updates',
+        'zones',
+        'official',
+        'leads'
+      ].includes(section)
+  )
+  const editor = ref<InstanceType<typeof ContentDialog>>()
+  const manageUsers = computed(() => section === 'users' && staff.value?.owner)
+  const comments = ref<InstanceType<typeof CommentDialog>>()
+  const security = ref<ArtDialogExpose>()
+  const securityForm = ref<InstanceType<typeof AccountSecurity>>()
+  function openSecurity() {
+    return security.value?.handleOpen(undefined, {
+      title: '账号与安全',
+      subtitle: '仅管理当前登录账号，和钓友集移动端同步。',
+      size: 'sm',
+      onClose: () => !securityForm.value?.busy
+    })
+  }
+  onMounted(() => {
+    if (!manageUsers.value) return
+    if (route.query.panel === 'security') void openSecurity()
+    if (route.query.panel === 'comments')
+      void comments.value?.handleOpen(
+        typeof route.query.user === 'string' ? route.query.user : undefined
+      )
+  })
+  const channelOpen = computed(() =>
+    section === 'comments' ? staff.value?.postComments : staff.value?.spotComments
+  )
+  const closeText = computed(
+    () =>
+      (staff.value?.comments ? (section === 'comments' ? '钓鱼圈评论' : '钓位评论') : '全站评论') +
+      '已关闭。历史记录仍可审核，移动端不展示评论和附件。'
+  )
   const account = ref<InstanceType<typeof AccountDialog>>()
   const drawer = ref<InstanceType<typeof ReviewDrawer>>(),
     tableRef = ref<ArtTableQueryExpose>()
@@ -97,28 +153,27 @@
   const states = useDictionaryOptions('fishingState'),
     kinds = useDictionaryOptions('fishingKind')
   const options = (values: string[], source: typeof states) =>
-    values.map((value) => source.find((o) => o.value === value) ?? { label: label(value), value })
+    source.length
+      ? source.filter((o) => values.includes(o.value))
+      : values.map((value) => ({ label: label(value), value }))
   const search = computed(() => {
-    const fields: SearchFormItem[] =
-      section === 'settings'
-        ? []
-        : [
-            {
-              key: 'keyword',
-              label: '关键词',
-              type: 'input',
-              props: {
-                placeholder:
-                  section === 'users'
-                    ? '昵称、钓友号、完整手机或邮箱'
-                    : section === 'reports'
-                      ? '问题说明、处理结果'
-                      : '搜索内容或钓友',
-                maxlength: 100,
-                clearable: true
-              }
-            }
-          ]
+    const fields: SearchFormItem[] = [
+      {
+        key: 'keyword',
+        label: '关键词',
+        type: 'input',
+        props: {
+          placeholder:
+            section === 'users'
+              ? '昵称、钓友号、完整手机或邮箱'
+              : section === 'reports'
+                ? '问题说明、处理结果'
+                : '搜索内容或钓友',
+          maxlength: 100,
+          clearable: true
+        }
+      }
+    ]
     if (page.states.length)
       fields.push({
         key: 'state',
@@ -135,12 +190,31 @@
       })
     return fields
   })
-  function load(params: Record<string, unknown>) {
-    return getPage(section, params)
+  const portraits = shallowRef(new Map<string, string>())
+  let pageVersion = 0
+  async function load(params: Record<string, unknown>) {
+    const version = ++pageVersion
+    const result = await getPage(section, params)
+    if (manageUsers.value && version === pageVersion) {
+      void userPortraits(result.records)
+        .then((images) => {
+          if (version === pageVersion) portraits.value = images
+        })
+        .catch(() => {
+          if (version === pageVersion) portraits.value = new Map()
+        })
+    }
+    return result
   }
   function moreActions(row: Row): ButtonMoreItem[] {
     const restore = row.state === 'suspended'
     return [
+      {
+        key: 'comment_access',
+        label: '评论设置',
+        icon: 'ri:chat-check-line',
+        auth: 'users:Manage'
+      },
       {
         key: restore ? 'enable_account' : 'disable_account',
         label: restore ? '恢复账号' : '停用账号',
@@ -173,6 +247,32 @@
           icon={pending ? 'ri:checkbox-circle-line' : 'ri:eye-line'}
           onClick={() => drawer.value?.handleOpen(row.id)}
         />
+        {canEditContent.value && (
+          <ArtButtonTable
+            type="edit"
+            permission={section + ':Manage'}
+            label="编辑"
+            loading={editor.value?.loadingId === row.id}
+            onClick={() => editor.value?.handleOpen(row)}
+          />
+        )}
+        {canEditContent.value && (
+          <ArtButtonTable
+            type="delete"
+            permission={section + ':Manage'}
+            label="删除"
+            onClick={() => editor.value?.handleOpen(row, true)}
+          />
+        )}
+        {manageUsers.value && row.own && (
+          <ArtButtonTable
+            type="view"
+            icon="ri:shield-check-line"
+            label="我的账号与安全"
+            permission="users:View"
+            onClick={openSecurity}
+          />
+        )}
         {manage && (
           <ArtButtonTable
             type="edit"
@@ -196,6 +296,7 @@
             list={() => moreActions(row)}
             onClick={(item: ButtonMoreItem) => {
               const key = item.key
+              if (key === 'comment_access') void comments.value?.handleOpen(row.id)
               if (key === 'delete_account' || key === 'disable_account' || key === 'enable_account')
                 void account.value?.handleOpen(row, key)
             }}
@@ -216,6 +317,8 @@
           <div class="flex min-w-0 items-center gap-2.5">
             <ElAvatar
               size={38}
+              src={row.own ? avatarUrl.value : portraits.value.get(row.avatarPath)}
+              alt={row.title + '的头像'}
               class="shrink-0 bg-[var(--el-color-primary-light-9)]! font-bold text-theme!"
             >
               {Array.from(row.title)[0]}
@@ -249,6 +352,13 @@
           )
       },
       {
+        prop: 'commentLimited',
+        label: '评论权限',
+        minWidth: 115,
+        formatter: (row) =>
+          row.commentLimited ? <ElTag type="warning">个人限制</ElTag> : '跟随社区'
+      },
+      {
         prop: 'muted',
         label: '发言权限',
         minWidth: 110,
@@ -263,6 +373,9 @@
       }
     ]
   }
+  const resolveLabel = (code: string, source: typeof states) =>
+    source.find((o) => o.value === code)?.label || label(code)
+  const decisionLabels = useDictionaryOptions('fishingDecision')
   function columns(): ColumnOption<Row>[] {
     const items: ColumnOption<Row>[] =
       section === 'users'
@@ -283,8 +396,13 @@
             }
           ]
     if (page.kinds)
-      items.push({ prop: 'kind', label: '类型', width: 114, formatter: (row) => label(row.kind) })
-    if (!['reports', 'users', 'leads', 'official', 'settings'].includes(section))
+      items.push({
+        prop: 'kind',
+        label: '类型',
+        width: 114,
+        formatter: (row) => resolveLabel(row.kind, kinds)
+      })
+    if (!['reports', 'users', 'leads', 'official'].includes(section))
       items.push({
         prop: 'author',
         label: section === 'history' ? '处理人' : '发布者',
@@ -298,27 +416,30 @@
         prop: 'state',
         label: section === 'history' ? '处理结果' : '状态',
         minWidth: section === 'history' ? 165 : 120,
-        formatter: (row) => <ElTag type={tone(row.state)}>{label(row.state)}</ElTag>
+        formatter: (row) => (
+          <ElTag type={tone(row.state)}>
+            {resolveLabel(row.state, section === 'history' ? decisionLabels : states)}
+          </ElTag>
+        )
       })
-    if (section !== 'settings')
-      items.push({
-        prop: 'created_at',
-        label:
-          section === 'users'
-            ? '注册时间'
-            : section === 'leads'
-              ? '核验时间'
-              : section === 'history'
-                ? '操作时间'
-                : '提交时间',
-        width: 180,
-        formatter: (row) => displayTime(row.created_at)
-      })
+    items.push({
+      prop: 'created_at',
+      label:
+        section === 'users'
+          ? '注册时间'
+          : section === 'leads'
+            ? '核验时间'
+            : section === 'history'
+              ? '操作时间'
+              : '提交时间',
+      width: 180,
+      formatter: (row) => displayTime(row.created_at)
+    })
     items.push({
       prop: 'operation',
       label: '操作',
       fixed: 'right',
-      width: section === 'users' ? 188 : 82,
+      width: section === 'users' ? 188 : canEditContent.value ? 148 : 82,
       formatter: rowActions
     })
     return items

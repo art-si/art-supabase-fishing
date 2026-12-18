@@ -1,4 +1,5 @@
-import type { App, Component } from 'vue'
+import { nextTick, type App, type Component } from 'vue'
+import { loadingService } from '@/utils/ui/loading'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { RouteRegistry } from '@/router/core/route-registry'
 import { registerApplicationViewModules } from '@/router/core/component-loader'
@@ -14,7 +15,7 @@ import { useMenuStore } from '@/store/modules/menu'
 import { useUserStore } from '@/store/modules/user'
 import { useWorktabStore } from '@/store/modules/worktab'
 import type { AppRouteRecord } from '@/types/router'
-import { staff, identity, restore, clearIdentity, signOut } from '@fishing/api/account'
+import { staff, identity, pendingMail, restore, clearIdentity, signOut } from '@fishing/api/account'
 import { fishing } from '@fishing/api/client'
 import { resetDictionaries, loadDictionaries } from '@fishing/api/dictionaries'
 import { sections, sectionPath } from '@fishing/domain/catalog'
@@ -38,7 +39,7 @@ export const router = createRouter({
       name: 'Account',
       path: '/auth/account',
       component: () => import('@fishing/views/security/index.vue'),
-      meta: { title: '账号安全', isHideTab: true }
+      meta: { title: '账号与安全', isHideTab: true }
     },
     {
       name: 'Exception500',
@@ -109,13 +110,13 @@ function menus(pages: string[]): AppRouteRecord[] {
           keepAlive: false
         }
       })
-    if (group === 'system')
+    if (group === 'system' && !staff.value?.owner)
       children.push({
         name: 'Security',
         path: '/system/security',
         component: '/fishing/security',
         meta: {
-          title: '账号安全',
+          title: '账号与安全',
           icon: 'ri:shield-check-line',
           section: 'security',
           keepAlive: false
@@ -164,12 +165,12 @@ export function initRouter(app: App<Element>) {
   window.addEventListener('fishing-access-changed', expire)
   let rechecking = false
   document.addEventListener('visibilitychange', async () => {
-    if (document.hidden || !staff.value || rechecking) return
+    if (document.hidden || (!staff.value && !pendingMail.value) || rechecking) return
     rechecking = true
     const before = staff.value
     try {
       await restore()
-      if (staff.value && before.owner !== staff.value.owner) location.reload()
+      if (staff.value && before?.owner !== staff.value.owner) location.reload()
       else if (staff.value) void loadDictionaries()
     } catch {
       expire()
@@ -183,7 +184,35 @@ export function initRouter(app: App<Element>) {
         if (identity.value) expire()
       }, 0)
   })
+  // The HTML loader covers the module graph and initial Auth restore, including redirects.
+  const startup = document.getElementById('art-startup')
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let pendingPath = ''
+  let close: (() => void) | undefined
+  function finish(path: string) {
+    if (pendingPath !== path) return
+    clearTimeout(timer)
+    close?.()
+    close = undefined
+    pendingPath = ''
+  }
+  router.afterEach((to, _from, failure) => {
+    void nextTick(() => {
+      if (!failure && startup?.isConnected) startup.dispatchEvent(new Event('ready'))
+      finish(to.fullPath)
+    })
+  })
+  router.onError((_err, to) => finish(to.fullPath))
   router.beforeEach(async (to) => {
+    clearTimeout(timer)
+    pendingPath = to.fullPath
+    if (!startup?.isConnected) {
+      timer = setTimeout(() => {
+        close = loadingService.showLoading(
+          to.meta.title ? '正在打开「' + to.meta.title + '」' : '页面加载中'
+        )
+      }, 120)
+    }
     if (!loaded) {
       loaded = true
       try {
@@ -211,6 +240,15 @@ export function initRouter(app: App<Element>) {
       return to.name === 'Login' || to.path === '/' ? HOME_PAGE_PATH : to.fullPath
     }
     if (to.path === '/' || to.name === 'Login') return HOME_PAGE_PATH
+    // Preserve bookmarks and email callbacks without restoring the retired menu entries.
+    if (staff.value.owner && to.path === '/system/settings')
+      return {
+        path: '/system/users',
+        query: { panel: 'comments', user: to.query.user },
+        replace: true
+      }
+    if (staff.value.owner && (to.name === 'Account' || to.path === '/system/security'))
+      return { path: '/system/users', query: { panel: 'security' }, replace: true }
     if (to.name === 'Account') return '/system/security'
     return true
   })

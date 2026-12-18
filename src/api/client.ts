@@ -29,6 +29,7 @@ const errors: Record<string, string> = {
   SELF_REPORT_REVIEW: '相关举报须交给其他审核员处理。',
   COMMENTS_DISABLED: '全站评论已关闭，暂时无法执行此操作。',
   ZONE_EXPIRED: '此禁钓提醒已过期，请核实有效期。',
+  NO_CHANGES: '内容没有变化。',
   INVALID_INPUT: '请核对输入内容，再试一次。',
   RATE_LIMIT: '操作过于频繁，请稍后再试。',
   invalid_credentials: '账号或密码不正确，请重新输入。',

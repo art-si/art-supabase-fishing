@@ -3,6 +3,15 @@
   <ArtDialog ref="dialog" :confirm-disabled="!ready">
     <template v-if="detail">
       <ElAlert
+        v-if="regionError && action === 'edit_profile'"
+        class="mb-3"
+        :title="regionError"
+        type="warning"
+        :closable="false"
+      >
+        <ElButton link type="primary" @click="readRegions">重新加载</ElButton>
+      </ElAlert>
+      <ElAlert
         v-if="dictError && action === 'edit_profile'"
         class="mb-3"
         :title="dictError"
@@ -36,7 +45,8 @@
   import type { ArtDialogExpose } from '@/components/core/dialogs/art-dialog/types'
   import type { FormItem } from '@/components/core/forms/art-form/index.vue'
   import { useDictionaryOptions } from '@/hooks/core/useDictionaryOptions'
-  import { cityTree, dictError, loadDictionaries } from '@fishing/api/dictionaries'
+  import { fetchRegionOptions, type RegionOption } from '@/api/region-options'
+  import { dictError, loadDictionaries } from '@fishing/api/dictionaries'
   import { useAuth } from '@/hooks/core/useAuth'
   import { staff } from '@fishing/api/account'
   import { feedback, FishingError } from '@fishing/api/client'
@@ -84,6 +94,33 @@
         delete_account:
           '将永久删除登录账号、个人资料及关联的动态、评论、钓位和其他个人数据，无法恢复。如只需阻止登录，请改用停用账号。'
       })[action.value]
+  )
+  const regions = shallowRef<RegionOption[]>([])
+  const regionError = ref('')
+  async function readRegions() {
+    regionError.value = ''
+    try {
+      regions.value = await fetchRegionOptions()
+    } catch {
+      regionError.value = '行政区划暂时无法加载，已保留原城市。'
+    }
+  }
+  // The mobile profile stores a city name, not a district or a full address.
+  const cityTree = computed(() =>
+    regions.value.map((province) => {
+      const names = province.name.endsWith('市')
+        ? [province.name]
+        : (province.children || []).flatMap((city) =>
+            city.name.endsWith('直辖县级行政区划')
+              ? (city.children || []).map((c) => c.name)
+              : [city.name]
+          )
+      return {
+        value: province.code,
+        label: province.name,
+        children: names.map((name) => ({ value: name, label: name }))
+      }
+    })
   )
   const cities = computed(() => {
     const saved = detail.value?.profile?.city
@@ -260,6 +297,7 @@
         })
         return
       }
+      if (next === 'edit_profile') void readRegions()
       action.value = next
       detail.value = fresh
       form.value = {

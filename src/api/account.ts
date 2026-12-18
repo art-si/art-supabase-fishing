@@ -11,8 +11,32 @@ export interface Staff {
   owner: boolean
   pages: string[]
   comments: boolean
+  postComments: boolean
+  spotComments: boolean
 }
 export const staff = shallowRef<Staff>()
+export const avatarUrl = shallowRef('')
+let avatarPath = ''
+function refreshAvatar(value?: unknown) {
+  const path = isObject(value) ? str(value.path) : ''
+  if (path === avatarPath) return
+  avatarPath = path
+  if (avatarUrl.value) URL.revokeObjectURL(avatarUrl.value)
+  avatarUrl.value = ''
+  if (!path || path.includes('..')) return
+  // Keep the private image in memory for the current account only.
+  void fishing.storage
+    .from('fishing-media')
+    .download(path)
+    .then(({ data }) => {
+      if (avatarPath !== path) return
+      if (data && data.type.startsWith('image/')) avatarUrl.value = URL.createObjectURL(data)
+      else avatarPath = ''
+    })
+    .catch(() => {
+      if (avatarPath === path) avatarPath = ''
+    })
+}
 export const staffRole = () => (staff.value?.owner ? '站点管理员' : '审核员')
 export const identity = shallowRef<User>()
 export const pendingMail = shallowRef('')
@@ -82,6 +106,7 @@ export async function restore() {
   const result = await rpc('fishing_moderation', 'access')
   if (!isObject(result) || result.allowed !== true) {
     const hadAccess = !!staff.value
+    refreshAvatar()
     staff.value = undefined
     if (hadAccess) window.dispatchEvent(new Event('fishing-access-changed'))
     return
@@ -94,6 +119,7 @@ export async function restore() {
     !Array.isArray(profile.pages)
   )
     throw new FishingError('identity', '账号校验未通过，请重新登录。')
+  refreshAvatar(profile.profile.avatar)
   staff.value = {
     id: data.user.id,
     name: str(profile.profile.nickname) || str(profile.profile.handle),
@@ -101,10 +127,13 @@ export async function restore() {
     email: data.user.email || '',
     owner: profile.owner === true,
     comments: profile.comments === true,
+    postComments: profile.postComments === true,
+    spotComments: profile.spotComments === true,
     pages: profile.pages.filter((p): p is string => typeof p === 'string')
   }
 }
 export function clearIdentity() {
+  refreshAvatar()
   staff.value = undefined
   identity.value = undefined
   pendingMail.value = ''
@@ -131,10 +160,13 @@ export async function requestBinding(email: string) {
     throw new FishingError('email', '账号已切换，请重新登录。')
   pendingMail.value = address
 }
-export async function verifyBinding(code: string) {
+export async function verifyBinding(code: string, original = false) {
   const current = identity.value?.id
+  const email = original ? identity.value?.email : pendingMail.value
+  if (!current || !pendingMail.value || !email || !/^\d{6,10}$/.test(code.trim()))
+    throw new FishingError('otp', '请填写邮件中的验证码。')
   const { data, error } = await fishing.auth.verifyOtp({
-    email: pendingMail.value,
+    email,
     token: code.trim(),
     type: 'email_change'
   })

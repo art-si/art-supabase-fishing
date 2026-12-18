@@ -1,15 +1,13 @@
 begin;
 do $test$
-declare data jsonb; kind jsonb; req jsonb:=jsonb_build_object('code','fishingMethod','value','回滚钓法',
+declare data jsonb; req jsonb:=jsonb_build_object('code','fishingMethod','value','回滚钓法',
   'status','1','sort',29,'version',0,'request_id',gen_random_uuid(),'reason','同步测试');
 begin
   execute 'set local role anon';
   data:=public.fishing_dictionaries();
   execute 'reset role';
-  select x into kind from jsonb_array_elements(data) x where x->>'code'='fishingCity';
-  if jsonb_array_length(kind->'options') is distinct from 393 then raise exception 'invalid city count';end if;
-  if exists(select from fishing_private.dictionary where code='fishingCity' group by code having count(distinct parent_id)<>34)
-    then raise exception 'invalid province count';end if;
+  if exists(select from jsonb_array_elements(data) x where x->>'code'='fishingCity')
+    then raise exception 'administrative divisions should come from the platform';end if;
   perform set_config('request.jwt.claim.sub',(select user_id::text from fishing_private.site_owners limit 1),true);
   begin perform public.fishing_admin('save_option',req||'{"code":"audience"}'::jsonb);raise exception 'unsafe option';
   exception when others then if sqlerrm<>'FORBIDDEN' then raise;end if;end;
