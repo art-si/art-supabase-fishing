@@ -1,0 +1,75 @@
+name: Deploy Fishing Web
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fishing-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pages: read
+    env:
+      NODE_OPTIONS: --max-old-space-size=6144
+      GIT_TERMINAL_PROMPT: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+      - name: Read the Pages project path
+        id: pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - name: Build and verify the production site
+        env:
+          PAGES_PATH: ${{ steps.pages.outputs.base_path }}
+          VITE_AMAP_KEY: ${{ vars.VITE_AMAP_KEY }}
+          VITE_OUT_DIR: docs
+        run: |
+          if [[ -z "$VITE_AMAP_KEY" || "$VITE_AMAP_KEY" == "playwright-local-stub" ]]; then
+            echo "::error::Set the public AMap browser key in the VITE_AMAP_KEY repository variable."
+            exit 1
+          fi
+          export VITE_BASE_URL="${PAGES_PATH%/}/"
+          pnpm build
+          test -s docs/index.html
+          test -s docs/data/pca-code.json
+          grep -Fq "src=\"${VITE_BASE_URL}assets/" docs/index.html
+          grep -Fq "href=\"${VITE_BASE_URL}assets/" docs/index.html
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: docs
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy the verified site
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
