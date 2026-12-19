@@ -100,16 +100,16 @@
 </template>
 <script setup lang="ts">
   import { useFishingUserStore } from '@fishing/store/modules/fishing-user'
-  import ArtLoginLayout from '@/components/core/views/login/art-login-layout.vue'
-  import ArtLoginChannels from '@/components/core/views/login/art-login-channels.vue'
-  import LoginForm from '@/views/auth/login/modules/login-form.vue'
   import {
+    ArtLoginLayout,
+    ArtLoginChannels,
+    LoginForm,
     readRememberedIdentifier,
     readRememberPasswordPreference,
     requestBrowserPasswordSave,
     writeRememberPasswordPreference,
     writeRememberedIdentifier
-  } from '@/views/auth/login/modules/remember-password'
+  } from '@/components/core/views/login'
   import type { ArtDialogExpose } from '@/components/core/dialogs/art-dialog/types'
   import { useIntervalFn } from '@vueuse/core'
   import { ElMessage } from 'element-plus'

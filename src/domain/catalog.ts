@@ -4,7 +4,7 @@ const names: Record<string, string> = {
   hidden: '已隐藏',
   rejected: '已退回',
   actioned: '已处理',
-  dismissed: '未采取措施',
+  dismissed: '已驳回',
   unavailable: '内容不可用',
   member: '普通钓友',
   moderator: '审核员',
@@ -12,8 +12,14 @@ const names: Record<string, string> = {
   muted: '限制发言',
   suspended: '已停用',
   active: '正常',
+  create_post: '发布动态',
   edit_content: '编辑内容',
   delete_content: '删除内容',
+  approve: '通过审核',
+  reject: '退回内容',
+  restore: '恢复发布',
+  unpublish: '隐藏内容',
+  remove_notice: '撤下公告',
   posts: '钓鱼圈',
   comments: '评论管理',
   updates: '修改稿',
@@ -22,6 +28,7 @@ const names: Record<string, string> = {
   spots: '钓位管理',
   edit_profile: '编辑资料',
   disable_account: '停用账号',
+  reset_password: '重置密码',
   enable_account: '恢复账号',
   delete_account: '永久删除账号',
   enabled: '已开启',
@@ -90,6 +97,15 @@ export const tone = (code: string) => {
   return 'info'
 }
 const contentStates = ['published', 'hidden', 'pending', 'rejected']
+export function reviewLabel(phase?: 'automatic' | 'manual') {
+  return phase === 'automatic' ? 'AI 审核中' : phase === 'manual' ? '待人工复核' : '待审核'
+}
+export function isPendingPublication(section: string, status: string) {
+  return (
+    status === 'pending' &&
+    ['posts', 'comments', 'discussions', 'spots', 'updates', 'zones'].includes(section)
+  )
+}
 interface Section {
   title: string
   icon: string
@@ -105,7 +121,7 @@ export const sections: Record<string, Section> = {
     icon: 'ri:alarm-warning-line',
     group: 'community',
     heading: '问题说明',
-    description: '核对举报说明与当前版本，记录处理结果。',
+    description: '核对社区举报和水域上报。处理说明将反馈给提交人。',
     states: ['pending', 'actioned', 'dismissed', 'unavailable'],
     kinds: ['post', 'comment', 'spot', 'profile']
   },
@@ -123,8 +139,8 @@ export const sections: Record<string, Section> = {
     icon: 'ri:chat-1-line',
     group: 'community',
     heading: '评论内容',
-    description: '结合所在动态核对评论与回复，隐藏或恢复可见内容。',
-    states: ['published', 'hidden'],
+    description: '结合原动态审核评论与回复，处理待审或已发布的内容。',
+    states: contentStates,
     kinds: ['comment', 'reply']
   },
   updates: {
@@ -141,7 +157,7 @@ export const sections: Record<string, Section> = {
     icon: 'ri:map-pin-line',
     group: 'waters',
     heading: '钓位名称',
-    description: '管理共享钓位及其发布状态，保护钓友的精确位置。',
+    description: '管理钓位、线索、讨论和禁钓信息。钓位按有效点赞、距离和推荐分排序。',
     states: contentStates
   },
   discussions: {
@@ -150,7 +166,7 @@ export const sections: Record<string, Section> = {
     group: 'waters',
     heading: '讨论内容',
     description: '核对钓位讨论与回复，隐藏的讨论不参与钓况统计。',
-    states: ['published', 'hidden'],
+    states: contentStates,
     kinds: ['discussion', 'reply']
   },
   leads: {
@@ -216,7 +232,7 @@ export const sections: Record<string, Section> = {
 export const workspaces = [
   {
     id: 'posts',
-    tabs: ['posts', 'comments', 'reports', 'updates']
+    tabs: ['posts', 'comments', 'updates']
   },
   {
     id: 'spots',
@@ -225,6 +241,23 @@ export const workspaces = [
 ]
 export function workspaceFor(id: string) {
   return workspaces.find((group) => group.tabs.includes(id))
+}
+// Only the combined spot list may dispatch a row to a different section.
+export function rowSection(section: string, kind: string) {
+  if (section !== 'spots') return section
+  switch (kind) {
+    case 'lead':
+      return 'leads'
+    case 'discussion':
+    case 'reply':
+      return 'discussions'
+    case 'zone':
+      return 'zones'
+    case 'official':
+      return 'official'
+    default:
+      return section
+  }
 }
 export function sectionTarget(id: string, filters: Record<string, string> = {}) {
   const main = workspaceFor(id)?.id ?? id
@@ -247,16 +280,22 @@ export function decisions(
   status: string,
   owner: boolean,
   self: boolean,
-  report?: { available: boolean; canHide: boolean }
+  report?: { available: boolean; canHide: boolean; hidden?: boolean }
 ): Decision[] {
   const pick = (code: string, title = label(code)) => ({ code, title })
   if (self || section === 'history') return []
   if (section === 'reports') {
     if (status !== 'pending' || !report) return []
+    if (report.hidden)
+      return [
+        pick('hide', '举报成立，维持隐藏'),
+        pick('dismiss', '驳回举报'),
+        pick('unavailable', '按内容不可用结案')
+      ]
     if (!report.available) return [pick('unavailable', '按内容不可用结案')]
     return [
-      ...(report.canHide ? [pick('hide', '隐藏内容并结案')] : []),
-      pick('dismiss', '保留内容并结案')
+      ...(report.canHide ? [pick('hide', '举报成立，隐藏内容')] : []),
+      pick('dismiss', '驳回举报并保留内容')
     ]
   }
   if (section === 'users') {
@@ -275,4 +314,17 @@ export function decisions(
   if (['hidden', 'rejected'].includes(status) && section !== 'zones')
     return [pick('published', '恢复发布')]
   return []
+}
+
+export function deletionNotice(section: string) {
+  const notices: Record<string, string> = {
+    reports: '仅删除举报及其关联通知，保留被举报的原内容和已有处理记录。',
+    posts: '删除动态后，相关评论和附件将不再展示。',
+    spots: '删除钓位会同时移除相关讨论和附件。',
+    leads: '删除线索会一并清除线索点位和关联讨论。',
+    updates: '仅删除修改稿，已发布的原文不变。',
+    official: '删除此公告后，地图不再展示这条官方禁钓区信息。',
+    zones: '删除这条提醒后，地图将不再展示它。'
+  }
+  return notices[section] || '删除后，正文和关联附件将不再展示。已有回复保留。'
 }

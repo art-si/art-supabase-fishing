@@ -1,6 +1,5 @@
 import { label } from '@fishing/domain/catalog'
-import { shallowRef } from 'vue'
-import { useUserStore } from '@/store/modules/user'
+import { computed, shallowRef } from 'vue'
 import type { DictMap } from '@/types/store'
 import { fishing, isObject, str, FishingError, rpc } from './client'
 
@@ -16,6 +15,9 @@ export type FishingDictionaryGroup = {
   sort?: number
 }
 export const groups = shallowRef<FishingDictionaryGroup[]>([])
+export const dictionaryMap = computed<DictMap>(() =>
+  Object.fromEntries(groups.value.map((group) => [group.code, group.options]))
+)
 export const dictError = shallowRef('')
 // Disabled options remain readable on historical records.
 export function dictionaryLabel(code: string, value: string) {
@@ -32,31 +34,7 @@ export function resetDictionaries() {
   dictError.value = ''
 }
 export async function loadDictionaries() {
-  const user = useUserStore()
   const version = ++generation
-  // Provide empty arrays too so Pro never falls back to its enterprise dictionary service.
-  const map: DictMap = {
-    status: [],
-    i18nScope: [],
-    fishingMethod: [],
-    fishingDecision: [],
-    fishingState: [],
-    fishingKind: [],
-    waterType: [],
-    spotFee: [],
-    fishingStatus: [],
-    fishSpecies: [],
-    fishingBait: [],
-    fishingAdditive: [],
-    experienceTopic: [],
-    postKind: [],
-    weightUnit: [],
-    audience: [],
-    mapSearchScope: [],
-    spotTag: [],
-    zoneFeedback: []
-  }
-  if (!groups.value.length) user.setDictMap(map)
   try {
     const { data, error } = await fishing.rpc('fishing_dictionaries')
     if (version !== generation) return
@@ -67,7 +45,6 @@ export async function loadDictionaries() {
       const code = str(g.code),
         name = str(g.name)
       const options = decodeOptions(g.options, code, name)
-      map[code] = options
       next.push({
         code,
         directory: str(g.directory) || '业务字典',
@@ -76,8 +53,8 @@ export async function loadDictionaries() {
         options
       })
     }
-    if (!map.fishingMethod?.length) throw new Error()
-    user.setDictMap(map)
+    if (!next.some((group) => group.code === 'fishingMethod' && group.options.length))
+      throw new Error()
     groups.value = next
     dictError.value = ''
   } catch {

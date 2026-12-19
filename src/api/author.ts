@@ -1,5 +1,6 @@
 import { fishing, FishingError, rpc, isObject, str } from './client'
 import type { Place } from './places'
+import { commentLinks } from './comment-media'
 
 export interface Attachment {
   id?: string
@@ -17,7 +18,49 @@ export function chinaTime(date = new Date()) {
   return new Date(date.getTime() + 8 * 3600000).toISOString().slice(0, 19).replace('T', ' ')
 }
 
-// Only the mobile author endpoint can provide an editable photo set or restore a pending draft.
+// An unresolvable original must never be silently dropped when saving an edit.
+export async function editableAttachments(
+  input: unknown,
+  limit: number,
+  allowVideo: boolean,
+  conversation = false
+) {
+  if (!Array.isArray(input) || input.length > limit) throw invalid()
+  const assets = input.map((entry: unknown) => {
+    if (
+      !isObject(entry) ||
+      !str(entry.id) ||
+      !str(entry.path) ||
+      str(entry.path).includes('..') ||
+      (entry.kind !== 'image' && (entry.kind !== 'video' || !allowVideo))
+    )
+      throw invalid()
+    return { id: str(entry.id), path: str(entry.path), video: entry.kind === 'video' }
+  })
+  const files: Attachment[] = []
+  if (conversation) {
+    const links = await commentLinks(assets.map((a) => a.id))
+    return assets.map(({ id, video }) => {
+      const url = links.get(id)
+      if (!url) throw invalid()
+      return { id, url, video }
+    })
+  }
+  if (assets.length) {
+    const { data, error } = await fishing.storage.from('fishing-media').createSignedUrls(
+      assets.map((a) => a.path),
+      1800
+    )
+    if (error || !data) throw invalid()
+    for (const { id, path, video } of assets) {
+      const url = data.find((f) => f.path === path && !f.error)?.signedUrl
+      if (!url) throw invalid()
+      files.push({ id, url, video })
+    }
+  }
+  return files
+}
+
 export async function authorDraft(section: string, id: string) {
   const spot = section === 'spots'
   const type = spot ? 'spot' : 'post'
@@ -33,31 +76,7 @@ export async function authorDraft(section: string, id: string) {
   )
     throw invalid()
   const item = draft.item
-  if (!Array.isArray(item.media) || item.media.length > 9) throw invalid()
-  const assets = item.media.map((entry: unknown) => {
-    if (
-      !isObject(entry) ||
-      !str(entry.id) ||
-      !str(entry.path) ||
-      str(entry.path).includes('..') ||
-      (entry.kind !== 'image' && (entry.kind !== 'video' || spot))
-    )
-      throw invalid()
-    return { id: str(entry.id), path: str(entry.path), video: entry.kind === 'video' }
-  })
-  const files: Attachment[] = []
-  if (assets.length) {
-    const { data, error } = await fishing.storage.from('fishing-media').createSignedUrls(
-      assets.map((a) => a.path),
-      1800
-    )
-    if (error || !data) throw invalid()
-    for (const { id, path, video } of assets) {
-      const url = data.find((f) => f.path === path && !f.error)?.signedUrl
-      if (!url) throw invalid()
-      files.push({ id, url, video })
-    }
-  }
+  const files = await editableAttachments(item.media, 9, !spot)
   const longitude = spot ? item.longitude : item.location_longitude
   const latitude = spot ? item.latitude : item.location_latitude
   let place: Place | undefined

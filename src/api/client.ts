@@ -22,9 +22,14 @@ const errors: Record<string, string> = {
   FORBIDDEN: '当前钓友账号没有管理权限，请联系站点管理员。',
   NOT_AUTHENTICATED: '登录已失效，请重新登录。',
   NOT_FOUND: '内容已撤回或不可见，请刷新列表。',
+  BLOCKED_IMAGE: '含已确认违规的图片，不能发布。请移除或更换后重新提交。',
+  IMAGE_CHECK_UNAVAILABLE: '无法核对图片，请稍后重试，或取消标记后仅处理本条内容。',
   REVIEW_CONFLICT: '内容或权限已经变化，请重新读取后再处理。',
   ZONE_CONFLICT: '提醒已变化，请重新读取。',
   INVALID_TRANSITION: '当前状态不支持这项操作，请刷新后重试。',
+  PASSWORD_RESET_UNAVAILABLE: '无法重置密码，请核对账号状态和手机号或邮箱的验证情况。',
+  INVALID_RESET_PASSWORD: '密码至少需要 6 位，且不超过 72 字节。',
+  PASSWORD_IN_REASON: '处理说明会记入操作记录，请移除其中的新密码。',
   SELF_REVIEW: '不能处理自己的内容或权限。',
   SELF_REPORT_REVIEW: '相关举报须交给其他审核员处理。',
   COMMENTS_DISABLED: '全站评论已关闭，暂时无法执行此操作。',
@@ -39,13 +44,14 @@ const errors: Record<string, string> = {
   ROLE_MEMBER_CONFLICT: '所选审核员已有其他自定义角色，请先解除原分配。',
   ROLE_IN_USE: '该角色仍有成员，请先移出成员再删除。',
   MENU_NOT_EMPTY: '目录还有下属菜单，请先移走后再删除。',
-  MENU_EXISTS: '目录标识已存在，请换一个。',
+  MENU_EXISTS: '菜单地址或目录标识已被占用，请换一个。',
   MENU_REFERENCED: '该目录仍有关联记录，不能删除。',
   MENU_CONFLICT: '该菜单已在其他会话修改，请刷新后重新编辑。',
   MENU_PROTECTED: '该入口始终保留，不能隐藏或停用。',
   NO_CHANGES: '内容没有变化。',
   SPOT_LOCATION_PROHIBITED: '此处已被标记为禁钓，请重新选择水域。',
   PHONE_CONFIRMATION_REQUIRED: '请先在移动端完成手机号验证。',
+  AVATAR_UNAVAILABLE: '头像已失效，请重新选择一张图片。',
   POST_LOCATION_REQUIRED: '请选择出钓位置。',
   COMPOSITION_EMPTY: '请填写正文或上传附件。',
   EDIT_CONFLICT: '内容已在其他设备修改，请关闭并重新打开。',
@@ -67,7 +73,7 @@ export class FishingError extends Error {
     public code: string,
     fallback: string
   ) {
-    super(errors[code] || fallback)
+    super(Object.hasOwn(errors, code) ? errors[code] : fallback)
   }
 }
 export function feedback(error: unknown, fallback = '请求未完成，请检查网络后重试。') {
@@ -84,6 +90,7 @@ export async function rpc(
     | 'fishing_zone_feedback'
     | 'fishing_moderation'
     | 'fishing_reports'
+    | 'fishing_water_cases'
     | 'fishing_zones_write',
   action: string,
   payload: Record<string, unknown> = {},
@@ -92,7 +99,7 @@ export async function rpc(
   const request = fishing.rpc(name, { action, payload })
   const { data, error } = await (signal ? request.abortSignal(signal) : request)
   if (error) {
-    const code = errors[error.message] ? error.message : error.code
+    const code = Object.hasOwn(errors, error.message) ? error.message : error.code
     if (
       ['ACCOUNT_DISABLED', 'FORBIDDEN', 'NOT_AUTHENTICATED', 'PGRST301', 'PGRST303'].includes(code)
     )

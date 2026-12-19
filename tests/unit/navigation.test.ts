@@ -69,17 +69,8 @@ test('menu audit time is optional and cannot block route decoding', () => {
 
 test('role configuration is restricted to the canonical owner-only route', () => {
   const rows = initialMenus()
-  const role = {
-    ...rows[0],
-    id: 'roles',
-    parentId: 'system',
-    name: 'FishingRoles',
-    path: '/system/roles',
-    component: '/fishing/roles',
-    title: '角色管理',
-    scope: 'owner'
-  } as const
-  const decoded = decodeConsoleMenus([...rows, role])
+  const role = rows.find((row) => row.id === 'roles')!
+  const decoded = decodeConsoleMenus(rows)
   assert.equal(
     activeMenuRows(decoded, { owner: true, pages: [] }).some((row) => row.id === 'roles'),
     true
@@ -89,5 +80,47 @@ test('role configuration is restricted to the canonical owner-only route', () =>
     false
   )
   for (const bad of [{ scope: 'staff' }, { path: '/random' }, { protected: false }])
-    assert.throws(() => decodeConsoleMenus([...rows, { ...role, ...bad }]), /INVALID_NAVIGATION/)
+    assert.throws(
+      () => decodeConsoleMenus(rows.map((row) => (row === role ? { ...role, ...bad } : row))),
+      /INVALID_NAVIGATION/
+    )
+})
+
+test('legacy menus and published views resolve to the same nested entry', () => {
+  const menus = initialMenus()
+  const old = menus.map((row) => {
+    const { id, component } = row
+    return {
+      ...row,
+      canonicalPath: undefined,
+      routeEditable: undefined,
+      viewOptions: undefined,
+      component:
+        component === '/index/index'
+          ? component
+          : ['posts', 'spots', 'reports', 'users', 'history'].includes(id)
+            ? '/fishing/catalog'
+            : '/fishing/' + (id === 'menus' ? 'menu' : id)
+    }
+  })
+  const actual = decodeConsoleMenus(old)
+  assert.deepEqual(
+    actual.map((item) => item.component),
+    decodeConsoleMenus(menus).map((item) => item.component)
+  )
+  assert.ok(actual.every((item) => !item.routeEditable))
+})
+
+test('navigation accepts new addresses and rejects cross-page bindings or occupied bookmarks', () => {
+  const rows = initialMenus()
+  const posts = rows.find((row) => row.id === 'posts')!
+  posts.path = '/community/feed'
+  posts.component = '/fishing/community/posts/index'
+  assert.equal(decodeConsoleMenus(rows).find((row) => row.id === 'posts')?.path, posts.path)
+  const spots = rows.find((row) => row.id === 'spots')!
+  spots.path = '/community/posts'
+  assert.throws(() => decodeConsoleMenus(rows), /INVALID_NAVIGATION/)
+  spots.path = '/waters/spots'
+  posts.component = '/fishing/system/menus'
+  assert.throws(() => decodeConsoleMenus(rows), /INVALID_NAVIGATION/)
 })

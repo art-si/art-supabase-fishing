@@ -59,7 +59,7 @@ export function distanceLabel(m?: number) {
     ? '约 ' + m + ' 米'
     : '约 ' + (m < 10000 ? m / 1000 : Math.round(m / 1000)) + ' 公里'
 }
-export function waterDetails(data: Record<string, unknown>) {
+export function waterDetails(data: Record<string, unknown>, reference = false) {
   const f = publicFacts(data)
   const separateLabels = new Set(namesFor('fishSpecies', f.species).split('、'))
   separateLabels.add(dictionaryLabel('spotFee', f.fee))
@@ -78,7 +78,7 @@ export function waterDetails(data: Record<string, unknown>) {
         .filter((tag) => !separateLabels.has(tag))
         .join('、'),
       人气排名: f.rank ? '第 ' + f.rank + ' 名' : '未上榜',
-      距我: f.distance === undefined ? '' : distanceLabel(f.distance),
+      [reference ? '距参考点' : '距我']: f.distance === undefined ? '' : distanceLabel(f.distance),
       点赞: String(f.likes ?? 0),
       可见讨论: String(f.comments ?? 0),
       来源日期: f.source ? f.observed : ''

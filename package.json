@@ -30,8 +30,10 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "art-supabase-pro": "https://gitee.com/art-si/art-supabase-pro/repository/archive/e525e151e5266bb644b30d5c75092df0562c348a.tar.gz",
-    "gcoord": "1.0.8"
+    "@mapbox/vector-tile": "3.0.0",
+    "art-supabase-pro": "https://gitee.com/art-si/art-supabase-pro/repository/archive/4b7593706b57ca7dd142635a3e863242a2ba2f83.tar.gz",
+    "gcoord": "1.0.8",
+    "pbf": "5.1.2"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

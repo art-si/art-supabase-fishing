@@ -20,16 +20,25 @@ overrides:
 importers:
   .:
     dependencies:
+      "@mapbox/vector-tile":
+        specifier: 3.0.0
+        version: 3.0.0
       art-supabase-pro:
-        specifier: https://gitee.com/art-si/art-supabase-pro/repository/archive/e525e151e5266bb644b30d5c75092df0562c348a.tar.gz
-        version: https://gitee.com/art-si/art-supabase-pro/repository/archive/e525e151e5266bb644b30d5c75092df0562c348a.tar.gz(@floating-ui/dom@1.8.0)(@nuxt/kit@4.5.2(magic-string@1.4.3)(rolldown@1.3.4)(unplugin@3.4.0(esbuild@0.28.2)(rolldown@1.3.4)(vite@8.4.1(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.105.1)(sass@1.105.1)(tsx@4.23.15)(yaml@2.9.0))))(@tiptap/extension-list@3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4))(@tiptap/extensions@3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4)(@types/sortablejs@1.15.9)(@vue/compiler-sfc@3.5.46)(antlr4ng-cli@1.0.7)(core-js@3.50.0)(debug@4.4.3(supports-color@10.2.2))(esbuild@0.28.2)(jszip@3.10.2)(pdf-lib@1.17.1)(rolldown@1.3.4)(snappyjs@0.7.0)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.105.1)(sass@1.105.1)(tsx@4.23.15)(yaml@2.9.0))
+        specifier: https://gitee.com/art-si/art-supabase-pro/repository/archive/4b7593706b57ca7dd142635a3e863242a2ba2f83.tar.gz
+        version: https://gitee.com/art-si/art-supabase-pro/repository/archive/4b7593706b57ca7dd142635a3e863242a2ba2f83.tar.gz(@floating-ui/dom@1.8.0)(@nuxt/kit@4.5.2(magic-string@1.4.3)(rolldown@1.3.4)(unplugin@3.4.0(esbuild@0.28.2)(rolldown@1.3.4)(vite@8.4.1(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.105.1)(sass@1.105.1)(tsx@4.23.15)(yaml@2.9.0))))(@tiptap/extension-list@3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4))(@tiptap/extensions@3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4)(@types/sortablejs@1.15.9)(@vue/compiler-sfc@3.5.46)(antlr4ng-cli@1.0.7)(core-js@3.50.0)(debug@4.4.3(supports-color@10.2.2))(esbuild@0.28.2)(jszip@3.10.2)(pdf-lib@1.17.1)(rolldown@1.3.4)(snappyjs@0.7.0)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.105.1)(sass@1.105.1)(tsx@4.23.15)(yaml@2.9.0))
       gcoord:
         specifier: 1.0.8
         version: 1.0.8
+      pbf:
+        specifier: 5.1.2
+        version: 5.1.2
     devDependencies:
       "@eslint/js":
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.12.0(jiti@2.7.0)(supports-color@10.2.2))
+      "@playwright/test":
+        specifier: 1.64.0
+        version: 1.64.0
       "@types/lodash-es":
         specifier: ^4.17.12
         version: 4.17.12
@@ -114,9 +123,6 @@ importers:
       vue-tsc:
         specifier: ~3.3.14
         version: 3.3.14(typescript@6.0.3)
-      "@playwright/test":
-        specifier: 1.64.0
-        version: 1.64.0
 packages:
   "@babel/code-frame@7.29.7":
     resolution:
@@ -394,7 +400,7 @@ packages:
     resolution:
       integrity: sha512-OzIuTaIfC8QXEPmJvB4Y4kw34rSXdCJzxcD1kFStBvr8bK6X1zQAYDo0CNMjojnfTqRQCJ0I7prlErcoRiET2A==
     peerDependencies:
-      vue: 3.5.46
+      vue: ^3.2.0
   "@esbuild/aix-ppc64@0.28.2":
     resolution:
       integrity: sha512-XExcO+dvLKvVtNTibSTBej1NCAbaGhWn9Ww1ZPx80qsahhPFe/8jgWP0IchNe0F3HwkU7n8ejhH8bjonqht8mQ==
@@ -848,7 +854,7 @@ packages:
     resolution:
       integrity: sha512-X72cUdHnbI0hwcYHfgBlV1cgEkDmWjxSPvXXzTTEdewtGBiZRlUYrrKU4FaSHAVWuC+Q1KemXaLn8rdOYcOSvA==
     peerDependencies:
-      vue: 3.5.46
+      vue: ">=3.3 <4"
   "@floating-ui/core@1.8.0":
     resolution:
       integrity: sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ==
@@ -872,7 +878,7 @@ packages:
     peerDependencies:
       "@vue/composition-api": ^1.7.2
       monaco-editor: ">=0.43.0"
-      vue: 3.5.46
+      vue: ^2.6.14 || >=3.0.0
     peerDependenciesMeta:
       "@vue/composition-api":
         optional: true
@@ -908,7 +914,7 @@ packages:
     resolution:
       integrity: sha512-e9x6QZe2/HyeHUog0jzZJSZts7m/YntPYp/p4OqtZEXpHznxWnQpcX30YpuaUH43h69l3YeR1FCJ8V1t3qd7qA==
     peerDependencies:
-      vue: 3.5.46
+      vue: ">=3.0.0"
   "@intlify/core-base@11.4.16":
     resolution:
       integrity: sha512-xB8nMdMRLNx7b0zPvrHy0+N9uq9Vfi1aUxHqWgn2e2/TbjCKy8HfoFpnUXXxVP8I0p1ccd6LFSC3XsFjZ3vweA==
@@ -1011,9 +1017,9 @@ packages:
   "@mapbox/vector-tile@3.0.0":
     resolution:
       integrity: sha512-Qf10S1uIHMk20ri/IVBnpS+esUEkVaR5Hftmz88jTInrpmWgPGJfPe3LVjjlE77trLx8tH6qjTG7uWH9hIq/0Q==
-  "@maplibre/geojson-vt@6.3.3":
+  "@maplibre/geojson-vt@6.3.1":
     resolution:
-      integrity: sha512-sfftN4326foT7uex0aN0jqr+vq/lfgeTfASOd+kvdUd0uMMIgXZDPdntCazKFKKcxPH002NPCy4j396peanWCg==
+      integrity: sha512-743sKqGQPU35Vgdjw0GFk58mUdKlxI3c36vvUvrU9qBx7EdWGSXagLU5yNlOTP12WADo+foDyP5vtlDJjzlvHw==
   "@maplibre/maplibre-gl-style-spec@26.4.4":
     resolution:
       integrity: sha512-hG4RZR4PBd/+6A3ODdZ3AnQRF106ZQk1y3bhwDg8bH/A4Oz2tnRUJVVWs9BZa6gXZ1d3UKe89C+Mm+olGBELvA==
@@ -1336,6 +1342,12 @@ packages:
       integrity: sha512-SEeaJLb3qBNF/OaXnaR1NmmBbFYk1zC0ZH/52fATcRPLFg/p791YrcyFFy44Bo9sLaGuSuLp5Q6axbb/O+v/RA==
     engines:
       node: ^14.18.0 || >=16.0.0
+  "@playwright/test@1.64.0":
+    resolution:
+      integrity: sha512-oTN9FNYuN6bqQMwiho6jJKLCG2/QOYCixGXuCjRmzOq23eODeukuY2XiAVoVpAECbuezMt1MHQjAiQxK8F+Y+g==
+    engines:
+      node: ">=20"
+    hasBin: true
   "@pmndrs/pointer-events@6.6.30":
     resolution:
       integrity: sha512-YD2jWdgEqqAWJNOOZ1WZMunUby8jwuQyOMk8zbeqC39R4nkZnGvu1Pa5EMGbV1zd2vZTxXDxYcAVxtQuhVwf3g==
@@ -1895,10 +1907,10 @@ packages:
       "@floating-ui/dom": ^1.0.0
       "@tiptap/core": 3.31.4
       "@tiptap/pm": 3.31.4
-      vue: 3.5.46
-  "@tmcw/togeojson@7.1.4":
+      vue: ^3.0.0
+  "@tmcw/togeojson@7.1.3":
     resolution:
-      integrity: sha512-plPYr+qhVPoRPy7HwbptxPm8r4meK4KzdfLjJXGTxOONir/gIp9oFs5IqSaJLTmpT1/SUD3LLBGBMdg3S540pg==
+      integrity: sha512-26QL68Q2Zzkmj0J6uZm5FbZPQ9V/qOC3x6/FR7BMnulPVMK3hRu+MZXJHYYJMi8ygcPfOKjhK0UGf3qdTswLLA==
   "@tonejs/midi@2.0.28":
     resolution:
       integrity: sha512-RII6YpInPsOZ5t3Si/20QKpNqB1lZ2OCFJSOzJxz38YdY/3zqDr3uaml4JuCWkdixuPqP1/TBnXzhQ39csyoVg==
@@ -1907,7 +1919,7 @@ packages:
       integrity: sha512-d+w6QVJar9pivh1begzSolzeEx7wmQLyM90dl2kASc/1Liv+wFmFL4khgNy9NdZKgbAFroirlTyVJwyhJdbxEQ==
     peerDependencies:
       three: ">=0.133"
-      vue: 3.5.46
+      vue: ">=3.4"
   "@types/clone@2.1.4":
     resolution:
       integrity: sha512-NKRWaEGaVGVLnGLB2GazvDaZnyweW9FJLLFL5LhywGJB3aqGMT9R/EUoJoSRP4nzofYnZysuDmrEJtJdAqUOtQ==
@@ -2038,7 +2050,7 @@ packages:
       node: ^20.19.0 || >=22.12.0
     peerDependencies:
       vite: ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
-      vue: 3.5.46
+      vue: ^3.0.0
   "@vitejs/plugin-vue@6.1.1":
     resolution:
       integrity: sha512-ESHe2nVa454xILK3YHLF0NCbtk6CMib3VdxAcGuyis1P6amD5WtTxkPXrQc6s6NtGzqz/Nf9aNA22wJJA8rK7g==
@@ -2046,7 +2058,7 @@ packages:
       node: ^20.19.0 || >=22.12.0
     peerDependencies:
       vite: ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
-      vue: 3.5.46
+      vue: ^3.2.25 || ^3.6.0-rc.15
   "@volar/language-core@2.4.30":
     resolution:
       integrity: sha512-73fjwEV8wat6aOZ6U/y/hqtE30ocrIWECg67b0txGczOMNw+MffLmvJ5fnFfN9drVUEYZzLdaNo6VAy6G6avMw==
@@ -2074,31 +2086,32 @@ packages:
       integrity: sha512-eJPhDcLj1wEo45bBoqTXw1uhl0yK2RaQGnEINqvvBsAFKh/camHJd5NPmOdS1w+M9lggc9igUewxaEd3iCQX2w==
     peerDependencies:
       "@vue-flow/core": ^1.23.0
-      vue: 3.5.46
+      vue: ^3.3.0
   "@vue-flow/controls@1.1.3":
     resolution:
       integrity: sha512-XCf+G+jCvaWURdFlZmOjifZGw3XMhN5hHlfMGkWh9xot+9nH9gdTZtn+ldIJKtarg3B21iyHU8JjKDhYcB6JMw==
     peerDependencies:
       "@vue-flow/core": ^1.23.0
-      vue: 3.5.46
+      vue: ^3.3.0
   "@vue-flow/core@1.48.2":
     resolution:
       integrity: sha512-raxhgKWE+G/mcEvXJjGFUDYW9rAI3GOtiHR3ZkNpwBWuIaCC1EYiBmKGwJOoNzVFgwO7COgErnK7i08i287AFA==
+    deprecated: This package moved to a new home. Please use @xyflow/vue from now on https://vueflow.dev/learn/troubleshooting/migrate-to-v2
     peerDependencies:
-      vue: 3.5.46
+      vue: ^3.3.0
   "@vue-flow/minimap@1.5.4":
     resolution:
       integrity: sha512-l4C+XTAXnRxsRpUdN7cAVFBennC1sVRzq4bDSpVK+ag7tdMczAnhFYGgbLkUw3v3sY6gokyWwMl8CDonp8eB2g==
     peerDependencies:
       "@vue-flow/core": ^1.23.0
-      vue: 3.5.46
+      vue: ^3.3.0
   "@vue-macros/common@3.1.4":
     resolution:
       integrity: sha512-/5Fv+6DgIcM9ajY05ZmKBv+LMX1M9A0X+IUwDRVdt67ciw8OV9bvG2r34p3RiEadlsQybjhKPRKNXDC8Bp23cw==
     engines:
       node: ">=20.19.0"
     peerDependencies:
-      vue: 3.5.46
+      vue: ^2.7.0 || ^3.2.25
     peerDependenciesMeta:
       vue:
         optional: true
@@ -2181,7 +2194,7 @@ packages:
     engines:
       node: ">=22"
     peerDependencies:
-      vue: 3.5.46
+      vue: ^3.5.0
   "@vueuse/metadata@10.5.0":
     resolution:
       integrity: sha512-fEbElR+MaIYyCkeM0SzWkdoMtOpIwO72x8WsZHRE7IggiOlILttqttM69AS13nrDxosnDBYdyy3C5mR1LCxHsw==
@@ -2199,7 +2212,7 @@ packages:
     engines:
       node: ">=22"
     peerDependencies:
-      vue: 3.5.46
+      vue: ^3.5.0
   "@xml-tools/parser@1.0.11":
     resolution:
       integrity: sha512-aKqQ077XnR+oQtHJlrAflaZaL7qZsulWc/i/ZEooar5JiWj1eLt0+Wg28cpa+XLney107wXqneC+oG1IZvxkTA==
@@ -2281,10 +2294,10 @@ packages:
   array-flatten@3.0.0:
     resolution:
       integrity: sha512-zPMVc3ZYlGLNk4mpK1NzP2wg0ml9t7fUgDsayR5Y5rSzxQilzR9FGu/EH2jQOcKSAeAfWeylyW8juy3OkWRvNA==
-  art-supabase-pro@https://gitee.com/art-si/art-supabase-pro/repository/archive/e525e151e5266bb644b30d5c75092df0562c348a.tar.gz:
+  art-supabase-pro@https://gitee.com/art-si/art-supabase-pro/repository/archive/4b7593706b57ca7dd142635a3e863242a2ba2f83.tar.gz:
     resolution:
-      integrity: sha512-NohLVfD0/KjOmxNBtkF/+DzdnVaTKQ0r3mps+WH52z3DgNCxFazWBQt4RdI7+9t02aSa9kv0PHt6wvVMsXP8mQ==
-      tarball: https://gitee.com/art-si/art-supabase-pro/repository/archive/e525e151e5266bb644b30d5c75092df0562c348a.tar.gz
+      integrity: sha512-eL0v5vfgt1iAvfBLorFOH/Vxxt3SvxPztUUobScCKC7NGBJMUF0ZDbGQFLGpA3CWUpyhOkm3vWk7/Lr6bW9jCw==
+      tarball: https://gitee.com/art-si/art-supabase-pro/repository/archive/4b7593706b57ca7dd142635a3e863242a2ba2f83.tar.gz
     version: 1.1.2
     engines:
       node: ">=22.13.0"
@@ -2803,7 +2816,7 @@ packages:
     resolution:
       integrity: sha512-ugBD9sxCQNLNhqzQLB2xdtkqGAE395pJ/p8ck8wzKS490lAf6OfANOuZN3+n97fFA7DfTgn/8W+p74e9IIMUYQ==
     peerDependencies:
-      vue: 3.5.46
+      vue: ^3.3.7
   emoji-regex@8.0.0:
     resolution:
       integrity: sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A==
@@ -3110,14 +3123,16 @@ packages:
   function-bind@1.1.2:
     resolution:
       integrity: sha512-7XHNxH7qX9xG5mIwxkhumTox/MIRNcOgDrxWsMt2pAr23WHp6MrRlN7FBSFpCpr+oVO0F744iUgR82nJMfG2SA==
+  gcoord@1.0.8:
+    resolution:
+      integrity: sha512-bAXSEz9ezcFKHpLWUrOWaNRxH1l1SB3gjFseG9af5GCCrHRdMkEpC80+hhlK/RoAkpuXqtUNSlIeC45dbQBDCw==
+    engines:
+      node: ">=16.11.0"
   gensync@1.0.0-beta.2:
     resolution:
       integrity: sha512-3hN7NaskYvMDLQY55gnW3NQ+mesEAepTqlg+VEbj7zzqEMBVNhzcGYYeqFo/TlYz6eQiFcp1HcsCZO+nGgS8zg==
     engines:
       node: ">=6.9.0"
-  gcoord@1.0.8:
-    resolution: {integrity: sha512-bAXSEz9ezcFKHpLWUrOWaNRxH1l1SB3gjFseG9af5GCCrHRdMkEpC80+hhlK/RoAkpuXqtUNSlIeC45dbQBDCw==}
-    engines: {node: '>=16.11.0'}
   get-east-asian-width@1.6.0:
     resolution:
       integrity: sha512-QRbvDIbx6YklUe6RxeTeleMR0yv3cYH6PsPZHcnVn7xv7zO1BHN8r0XETu8n6Ye3Q+ahtSarc3WgtNWmehIBfA==
@@ -3260,9 +3275,9 @@ packages:
       integrity: sha512-dFcAjpTQFgoLMzC2VwU+C/CbS7uRL0lWmxDITmqm7C+7F0Odmj6s9l6alZc6AELXhrnggM2CeWSXHGOdX2YtwA==
     engines:
       node: ">= 6"
-  hyparquet@1.34.0:
+  hyparquet@1.33.0:
     resolution:
-      integrity: sha512-2LZjPgPbv4/rsqbGbhOzFKDSwM2SnvV9gBF99tmTU60wAp51vgq4V2tuUJvFFtUGp4z7zTVctX1i/Cw/2OsJaw==
+      integrity: sha512-8EKLe73vRIMEKVEOe5y+kIzFxo6AvbLvd5ukd7P+yv3RvG0+TZM4qO8imbqxU6zds5pV+OeWRTMwy95mhHUheg==
   iceberg-js@0.8.1:
     resolution:
       integrity: sha512-1dhVQZXhcHje7798IVM+xoo/1ZdVfzOMIc8/rgVSijRK38EDqOJoGula9N/8ZI5RD8QTxNQtK/Gozpr+qUqRRA==
@@ -3795,9 +3810,9 @@ packages:
     engines:
       node: ">= 20"
     hasBin: true
-  marked@18.4.0:
+  marked@18.2.0:
     resolution:
-      integrity: sha512-evbvoaiBPFO2lk2kSkIbrwjPMuX/HjKyefPdZbtwccsJWY91xlLF/SzB5hRsAOwStztmKC09i+IGsUcTYMt//A==
+      integrity: sha512-KaeL+tAbtvI930q7HE2PN5lYXYdT8EiSmxHlN6F3rsfb57wd5mp5W5TLazpdj4inTQBJdgjYwbs40W/0VUGU+Q==
     engines:
       node: ">= 20"
     hasBin: true
@@ -4099,7 +4114,7 @@ packages:
     peerDependencies:
       "@nuxt/kit": ">=3.0.0"
       "@pinia/nuxt": ">=0.10.0"
-      pinia: 4.0.3
+      pinia: ">=3.0.0"
     peerDependenciesMeta:
       "@nuxt/kit":
         optional: true
@@ -4113,7 +4128,7 @@ packages:
     peerDependencies:
       "@vue/devtools-api": ^8.1.5
       typescript: ">=5.6.0"
-      vue: 3.5.46
+      vue: ^3.5.11
     peerDependenciesMeta:
       typescript:
         optional: true
@@ -4126,6 +4141,18 @@ packages:
   plantuml-encoder@1.4.0:
     resolution:
       integrity: sha512-sxMwpDw/ySY1WB2CE3+IdMuEcWibJ72DDOsXLkSmEaSzwEUaYBT6DWgOfBiHGCux4q433X6+OEFWjlVqp7gL6g==
+  playwright-core@1.64.0:
+    resolution:
+      integrity: sha512-T9r+MZkTECl2+oUcZ26YgZzTrYidTsIhYYkJix+6iDOymOb1FB2RLLSOxRGnZGv5DStt+aduIVbt+E8WygXYpg==
+    engines:
+      node: ">=20"
+    hasBin: true
+  playwright@1.64.0:
+    resolution:
+      integrity: sha512-kVzTnYFYEyQ9RGzBjNCd2+yEqWmVbxl3AHPynv3qQ6JTjv4a+kwRcnqQwIpuP3NnrnIrE/Q6wWAIAvMfIE2/Yg==
+    engines:
+      node: ">=20"
+    hasBin: true
   points-on-curve@0.2.0:
     resolution:
       integrity: sha512-0mYKnYYe9ZcqMCWhUjItv/oHjvgEsfKvnUTg8sAtnHr3GVy7rGkXCb6d5cSyqrWqL4k81b9CPg3urd+T7aop3A==
@@ -4289,7 +4316,7 @@ packages:
     resolution:
       integrity: sha512-PnaO9yqcEVsH9euUmo4Nn0JZMkNwk4u6fDUosKjDTXv2Cgv7rHZhr2D8Iq54clBvSycOESwgUE/rw/tBRBjIVg==
     peerDependencies:
-      vue: 3.5.46
+      vue: ^3.0.0
   qs@6.17.0:
     resolution:
       integrity: sha512-5LK5BZ2XDHMvcUJaf0CQ5HL3aVgKbpklvByC7qLSxYkfE8COEEbJg5xCHWCTqzqi0Gs4Jn5Mv5v3R38W6edscA==
@@ -4960,7 +4987,7 @@ packages:
       node: ">=20.19.0"
     peerDependencies:
       "@nuxt/kit": ^3.2.2 || ^4.0.0
-      vue: 3.5.46
+      vue: ^3.0.0
     peerDependenciesMeta:
       "@nuxt/kit":
         optional: true
@@ -5139,7 +5166,7 @@ packages:
     hasBin: true
     peerDependencies:
       "@vue/composition-api": ^1.0.0-rc.1
-      vue: 3.5.46
+      vue: ^3.0.0-0 || ^2.6.0
     peerDependenciesMeta:
       "@vue/composition-api":
         optional: true
@@ -5165,16 +5192,16 @@ packages:
     engines:
       node: ">= 22"
     peerDependencies:
-      vue: 3.5.46
+      vue: ^3.0.0
   vue-router@5.4.0:
     resolution:
       integrity: sha512-pFvcYcxinDHjZUlf7AzFBrT8r8Xqvv4uMHoJnjc+EqPawXQvHTkF8S4tfSmQLpriVHUGfkaKlI7Et0KRjTMTdw==
     peerDependencies:
       "@pinia/colada": ">=0.21.2"
-      "@vue/compiler-sfc": 3.5.46
-      pinia: 4.0.3
+      "@vue/compiler-sfc": ^3.5.34 || ^4.0.0
+      pinia: ^3.0.4 || ^4.0.2
       vite: ^7.3.0 || ^8.0.0
-      vue: 3.5.46
+      vue: ^3.5.34 || ^4.0.0
     peerDependenciesMeta:
       "@pinia/colada":
         optional: true
@@ -5294,24 +5321,6 @@ packages:
   zrender@6.1.0:
     resolution:
       integrity: sha512-oEGMDB6pOP2S6OwRR4PdVv610zrjnA3Bh+JnSG12fYJlBKjtNAoEb5fSUoCOOINlH96I2fU38/A2UpRKs67xYQ==
-  "@playwright/test@1.64.0":
-    resolution:
-      integrity: sha512-oTN9FNYuN6bqQMwiho6jJKLCG2/QOYCixGXuCjRmzOq23eODeukuY2XiAVoVpAECbuezMt1MHQjAiQxK8F+Y+g==
-    engines:
-      node: ">=20"
-    hasBin: true
-  playwright-core@1.64.0:
-    resolution:
-      integrity: sha512-T9r+MZkTECl2+oUcZ26YgZzTrYidTsIhYYkJix+6iDOymOb1FB2RLLSOxRGnZGv5DStt+aduIVbt+E8WygXYpg==
-    engines:
-      node: ">=20"
-    hasBin: true
-  playwright@1.64.0:
-    resolution:
-      integrity: sha512-kVzTnYFYEyQ9RGzBjNCd2+yEqWmVbxl3AHPynv3qQ6JTjv4a+kwRcnqQwIpuP3NnrnIrE/Q6wWAIAvMfIE2/Yg==
-    engines:
-      node: ">=20"
-    hasBin: true
 snapshots:
   "@babel/code-frame@7.29.7":
     dependencies:
@@ -5774,7 +5783,7 @@ snapshots:
       "@file-viewer/core": 3.3.3
       ag-psd: 31.0.3
       avsc: 5.7.9
-      hyparquet: 1.34.0
+      hyparquet: 1.33.0
       sql.js: 1.15.2
   "@file-viewer/renderer-drawing@3.3.3":
     dependencies:
@@ -5806,7 +5815,7 @@ snapshots:
   "@file-viewer/renderer-geo@3.3.3":
     dependencies:
       "@file-viewer/core": 3.3.3
-      "@tmcw/togeojson": 7.1.4
+      "@tmcw/togeojson": 7.1.3
       maplibre-gl: 6.16.0
       proj4: 2.22.0
       shpjs: 6.2.0
@@ -5882,7 +5891,7 @@ snapshots:
       "@types/pako": 2.0.4
       dompurify: 3.4.17
       highlight.js: 11.12.0
-      marked: 18.4.0
+      marked: 18.2.0
       prettier: 3.9.10
   "@file-viewer/renderer-typst@3.3.3":
     dependencies:
@@ -6004,7 +6013,7 @@ snapshots:
       "@mapbox/point-geometry": 1.1.0
       "@types/geojson": 7946.0.16
       pbf: 5.1.2
-  "@maplibre/geojson-vt@6.3.3":
+  "@maplibre/geojson-vt@6.3.1":
     dependencies:
       kdbush: 4.1.0
   "@maplibre/maplibre-gl-style-spec@26.4.4":
@@ -6167,6 +6176,9 @@ snapshots:
       pako: 1.0.11
     optional: true
   "@pkgr/core@0.3.6": {}
+  "@playwright/test@1.64.0":
+    dependencies:
+      playwright: 1.64.0
   "@pmndrs/pointer-events@6.6.30": {}
   "@prettier/plugin-xml@3.4.2(prettier@3.9.10)":
     dependencies:
@@ -6469,7 +6481,7 @@ snapshots:
     optionalDependencies:
       "@tiptap/extension-bubble-menu": 3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4)
       "@tiptap/extension-floating-menu": 3.31.4(@floating-ui/dom@1.8.0)(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4)
-  "@tmcw/togeojson@7.1.4": {}
+  "@tmcw/togeojson@7.1.3": {}
   "@tonejs/midi@2.0.28":
     dependencies:
       array-flatten: 3.0.0
@@ -6837,7 +6849,7 @@ snapshots:
   anynum@1.0.1: {}
   argparse@2.0.1: {}
   array-flatten@3.0.0: {}
-  art-supabase-pro@https://gitee.com/art-si/art-supabase-pro/repository/archive/e525e151e5266bb644b30d5c75092df0562c348a.tar.gz(@floating-ui/dom@1.8.0)(@nuxt/kit@4.5.2(magic-string@1.4.3)(rolldown@1.3.4)(unplugin@3.4.0(esbuild@0.28.2)(rolldown@1.3.4)(vite@8.4.1(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.105.1)(sass@1.105.1)(tsx@4.23.15)(yaml@2.9.0))))(@tiptap/extension-list@3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4))(@tiptap/extensions@3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4)(@types/sortablejs@1.15.9)(@vue/compiler-sfc@3.5.46)(antlr4ng-cli@1.0.7)(core-js@3.50.0)(debug@4.4.3(supports-color@10.2.2))(esbuild@0.28.2)(jszip@3.10.2)(pdf-lib@1.17.1)(rolldown@1.3.4)(snappyjs@0.7.0)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.105.1)(sass@1.105.1)(tsx@4.23.15)(yaml@2.9.0)):
+  art-supabase-pro@https://gitee.com/art-si/art-supabase-pro/repository/archive/4b7593706b57ca7dd142635a3e863242a2ba2f83.tar.gz(@floating-ui/dom@1.8.0)(@nuxt/kit@4.5.2(magic-string@1.4.3)(rolldown@1.3.4)(unplugin@3.4.0(esbuild@0.28.2)(rolldown@1.3.4)(vite@8.4.1(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.105.1)(sass@1.105.1)(tsx@4.23.15)(yaml@2.9.0))))(@tiptap/extension-list@3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4))(@tiptap/extensions@3.31.4(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4)(@types/sortablejs@1.15.9)(@vue/compiler-sfc@3.5.46)(antlr4ng-cli@1.0.7)(core-js@3.50.0)(debug@4.4.3(supports-color@10.2.2))(esbuild@0.28.2)(jszip@3.10.2)(pdf-lib@1.17.1)(rolldown@1.3.4)(snappyjs@0.7.0)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.105.1)(sass@1.105.1)(tsx@4.23.15)(yaml@2.9.0)):
     dependencies:
       "@cloudbase/js-sdk": 3.10.3
       "@element-plus/icons-vue": 2.3.2(vue@3.5.46(typescript@6.0.3))
@@ -7521,8 +7533,8 @@ snapshots:
   fsevents@2.3.3:
     optional: true
   function-bind@1.1.2: {}
-  gensync@1.0.0-beta.2: {}
   gcoord@1.0.8: {}
+  gensync@1.0.0-beta.2: {}
   get-east-asian-width@1.6.0: {}
   get-intrinsic@1.3.0:
     dependencies:
@@ -7610,7 +7622,7 @@ snapshots:
       debug: 4.4.3(supports-color@10.2.2)
     transitivePeerDependencies:
       - supports-color
-  hyparquet@1.34.0: {}
+  hyparquet@1.33.0: {}
   iceberg-js@0.8.1: {}
   iconv-lite@0.5.2:
     dependencies:
@@ -7846,7 +7858,7 @@ snapshots:
       "@mapbox/tiny-sdf": 2.3.0
       "@mapbox/unitbezier": 1.0.0
       "@mapbox/vector-tile": 3.0.0
-      "@maplibre/geojson-vt": 6.3.3
+      "@maplibre/geojson-vt": 6.3.1
       "@maplibre/maplibre-gl-style-spec": 26.4.4
       "@maplibre/mlt": 1.3.0
       "@maplibre/vt-pbf": 4.3.3
@@ -7862,7 +7874,7 @@ snapshots:
       tinyqueue: 3.0.0
   marked@14.0.0: {}
   marked@18.0.9: {}
-  marked@18.4.0: {}
+  marked@18.2.0: {}
   math-intrinsics@1.1.0: {}
   mathml-tag-names@4.0.0: {}
   mdn-data@2.27.1: {}
@@ -8026,6 +8038,10 @@ snapshots:
       exsolve: 1.1.1
       pathe: 2.0.3
   plantuml-encoder@1.4.0: {}
+  playwright-core@1.64.0: {}
+  playwright@1.64.0:
+    dependencies:
+      playwright-core: 1.64.0
   points-on-curve@0.2.0: {}
   points-on-path@0.2.1:
     dependencies:
@@ -8854,10 +8870,3 @@ snapshots:
   zrender@6.1.0:
     dependencies:
       tslib: 2.3.0
-  "@playwright/test@1.64.0":
-    dependencies:
-      playwright: 1.64.0
-  playwright-core@1.64.0: {}
-  playwright@1.64.0:
-    dependencies:
-      playwright-core: 1.64.0

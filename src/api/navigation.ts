@@ -1,3 +1,4 @@
+import { hasPublishedView } from '@fishing/router/views'
 import { feedback, FishingError, isObject, rpc } from './client'
 import {
   decodeConsoleMenus,
@@ -11,14 +12,20 @@ export async function readConsoleMenus(
   signal?: AbortSignal
 ): Promise<ConsoleMenu[]> {
   try {
-    return decodeConsoleMenus(
+    const rows = decodeConsoleMenus(
       await rpc(
         'fishing_console_menus',
         manage ? 'manage' : 'navigation',
-        { supportsRoleManagement: true },
+        { supportsRoleManagement: true, supportsRouteEditing: true, supportsReportMenu: true },
         signal
       )
     )
+    for (const row of rows) {
+      if (row.component !== '/index/index' && !hasPublishedView(row.component))
+        throw new Error('INVALID_NAVIGATION')
+      if (row.viewOptions) row.viewOptions = row.viewOptions.filter(hasPublishedView)
+    }
+    return rows
   } catch (cause) {
     throw new FishingError('navigation', feedback(cause, '菜单配置未能加载，请稍后重试。'))
   }

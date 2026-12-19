@@ -29,23 +29,9 @@ test('Fishing roles render, lock the admin, and assign only reviewer menus throu
       enabled,
       mandatory: id === 'overview' || id === 'security'
     }))
-  const ownerMenus = menus.filter((menu) => menu.scope !== 'moderator')
-  ownerMenus.push({
-    id: 'roles',
-    parentId: 'system',
-    name: 'FishingRoles',
-    path: '/system/roles',
-    component: '/fishing/roles',
-    section: 'roles',
-    scope: 'owner',
-    title: '角色管理',
-    icon: 'ri:group-line',
-    protected: true,
-    sort: 60,
-    enabled: true,
-    hidden: false,
-    version: 1
-  })
+  const ownerMenus = menus
+    .filter((menu) => menu.scope !== 'moderator')
+    .map((menu) => ({ ...menu, viewOptions: undefined }))
   let version = 1
   let assigned = ['history', 'posts', 'spots']
   let writer = true
@@ -63,6 +49,7 @@ test('Fishing roles render, lock the admin, and assign only reviewer menus throu
     { id: disposableId, name: '待清理审核角色', menuIds: [], version: 1, members: [] }
   ]
   const customCalls: string[] = []
+  let memberPayload: unknown
   const calls: unknown[] = []
   const errors: string[] = []
   const segment = (data: unknown) => Buffer.from(JSON.stringify(data)).toString('base64url')
@@ -96,6 +83,22 @@ test('Fishing roles render, lock the admin, and assign only reviewer menus throu
     const headers = { 'Access-Control-Allow-Origin': '*' }
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
     const send = (json: unknown, status = 200) => route.fulfill({ status, json, headers })
+    if (url.pathname.endsWith('/object/sign/fishing-media')) {
+      expect(req.postDataJSON().paths).toEqual(['portraits/reviewer.png'])
+      return send([
+        {
+          path: 'portraits/reviewer.png',
+          signedURL: '/object/sign/fishing-media/portraits/reviewer.png',
+          error: null
+        }
+      ])
+    }
+    if (url.pathname.endsWith('/portraits/reviewer.png'))
+      return route.fulfill({
+        headers,
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="16" fill="#00796b"/></svg>'
+      })
     if (url.pathname.endsWith('/auth/v1/user')) return send(user)
     if (url.pathname.endsWith('/rpc/fishing_dictionaries')) return send([])
     if (url.pathname.endsWith('/rpc/fishing_moderation')) return send({ allowed: true })
@@ -103,6 +106,8 @@ test('Fishing roles render, lock the admin, and assign only reviewer menus throu
     if (url.pathname.endsWith('/rpc/fishing_console_menus') && request.action === 'navigation') {
       if (request.payload.supportsRoleManagement !== true)
         errors.push('Missing role route compatibility flag')
+      if (request.payload.supportsRouteEditing !== true)
+        errors.push('Missing dynamic route compatibility flag')
       return send(ownerMenus)
     }
     if (url.pathname.endsWith('/rpc/fishing_admin') && request.action === 'session')
@@ -122,7 +127,20 @@ test('Fishing roles render, lock the admin, and assign only reviewer menus throu
           reviewerVersion: version
         })
       if (request.action === 'custom_list')
-        return send({ roles: customRoles, eligibleModeratorIds: [reviewerId] })
+        return send({
+          roles: customRoles,
+          eligibleModeratorIds: [reviewerId],
+          moderatorProfiles:
+            request.payload?.memberRoleId === customId
+              ? {
+                  [reviewerId]: {
+                    nickname: '测试审核员',
+                    handle: 'DY0123456789AF',
+                    avatar: { path: 'portraits/reviewer.png' }
+                  }
+                }
+              : undefined
+        })
       if (typeof request.action === 'string' && request.action.startsWith('custom_') && writer) {
         const payload = request.payload
         customCalls.push(request.action)
@@ -145,9 +163,10 @@ test('Fishing roles render, lock the admin, and assign only reviewer menus throu
             menuIds: payload.menuIds,
             version: existing.version + 1
           })
-        else if (request.action === 'custom_members')
+        else if (request.action === 'custom_members') {
+          memberPayload = payload
           Object.assign(existing, { members: payload.members, version: existing.version + 1 })
-        else if (request.action === 'custom_delete' && !existing.members.length)
+        } else if (request.action === 'custom_delete' && !existing.members.length)
           customRoles.splice(customRoles.indexOf(existing), 1)
         else return send({ message: 'ROLE_IN_USE' }, 409)
         return send({ ok: true, id: existing.id })
@@ -168,36 +187,59 @@ test('Fishing roles render, lock the admin, and assign only reviewer menus throu
   await expect(admin.getByText('固定授权')).toBeVisible()
   const onboarding = page.getByRole('button', { name: '知道了', exact: true })
   if (await onboarding.isVisible()) await onboarding.click()
-  const deleteAction = page
-    .getByRole('row')
-    .filter({ hasText: '待清理审核角色' })
-    .getByRole('button', { name: '删除', exact: true })
-  await expect(deleteAction).toBeInViewport({ ratio: 1 })
+  const disposable = page.getByRole('row').filter({ hasText: '待清理审核角色' })
+  await expect(disposable.getByRole('button', { name: '更多操作' })).toBeInViewport({ ratio: 1 })
   await page.screenshot({ path: '.artifacts/fishing-roles-page.png', animations: 'disabled' })
   await expect(admin.getByRole('button', { name: '分配菜单' })).toHaveCount(0)
   await page.getByRole('button', { name: '新增角色' }).click()
   let editor = page.getByRole('dialog', { name: '新增角色' })
-  await editor.locator('input[type=text]').first().fill('钓友圈专项审核')
+  await editor.getByRole('textbox', { name: /角色名称/ }).fill('钓友圈专项审核')
   await editor.locator('textarea').fill('验证新增和后端读回')
-  await editor.getByRole('button', { name: '保存', exact: true }).click()
+  await editor.getByRole('button', { name: '确定', exact: true }).click()
   let custom = page.getByRole('row').filter({ hasText: '钓友圈专项审核' })
   await expect(custom).toBeVisible()
-  await custom.getByRole('button', { name: '编辑', exact: true }).click()
-  editor = page.getByRole('dialog', { name: /编辑角色与菜单/ })
-  await editor.locator('input[type=text]').first().fill('专项审核一组')
+  await custom.getByRole('button', { name: '更多操作' }).hover()
+  await page.getByRole('menuitem', { name: '编辑角色' }).click()
+  editor = page.getByRole('dialog', { name: '编辑角色', exact: true })
+  await expect(editor.getByText('编辑模式')).toBeVisible()
+  await editor.getByRole('textbox', { name: /角色名称/ }).fill('专项审核一组')
   await editor.locator('textarea').fill('验证编辑角色')
-  await editor.getByRole('button', { name: '保存', exact: true }).click()
+  await editor.getByRole('button', { name: '确定', exact: true }).click()
   custom = page.getByRole('row').filter({ hasText: '专项审核一组' })
-  await custom.getByRole('button', { name: '分配用户', exact: true }).click()
+  await custom.getByRole('button', { name: '更多操作' }).hover()
+  await page.getByRole('menuitem', { name: '分配用户' }).click()
   editor = page.getByRole('dialog', { name: /分配用户/ })
+  await expect(editor.getByText('已选 0 人')).toBeVisible()
+  const picker = editor.getByRole('combobox')
+  await expect(picker).toBeEnabled()
   await editor.locator('.el-select__wrapper').click()
-  await page.getByRole('option', { name: reviewerId }).click()
+  await expect(picker).toHaveAttribute('aria-expanded', 'true')
+  await picker.fill(reviewerId)
+  const reviewer = page.getByRole('option', { name: /测试审核员/ })
+  await expect(reviewer).toBeVisible()
+  await picker.fill('DY0123456789AF')
+  await expect(reviewer.locator('img')).toHaveAttribute('src', /portraits\/reviewer\.png/)
+  await reviewer.click()
+  await picker.press('Escape')
+  await expect(editor.getByText('已选 1 人')).toBeVisible()
+  await expect(editor.getByRole('button', { name: '保存分配' })).toBeDisabled()
   await editor.locator('textarea').fill('验证仅可分配已存在审核员')
-  await editor.getByRole('button', { name: '保存', exact: true }).click()
-  await expect(custom.getByRole('button', { name: '删除', exact: true })).toBeDisabled()
-  const disposable = page.getByRole('row').filter({ hasText: '待清理审核角色' })
-  await disposable.getByRole('button', { name: '删除', exact: true }).click()
-  editor = page.getByRole('dialog', { name: /删除角色/ })
+  await page.screenshot({ path: '.artifacts/fishing-role-members.png', animations: 'disabled' })
+  await editor.getByRole('button', { name: '保存分配', exact: true }).click()
+  await expect(editor).toHaveCount(0)
+  expect(memberPayload).toMatchObject({
+    id: customId,
+    version: 2,
+    members: [reviewerId],
+    reason: '验证仅可分配已存在审核员'
+  })
+  await custom.getByRole('button', { name: '更多操作' }).hover()
+  await expect(page.getByRole('menuitem', { name: '删除角色' })).toBeDisabled()
+  await page.getByRole('heading', { name: '角色管理', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: '删除角色' })).not.toBeVisible()
+  await disposable.getByRole('button', { name: '更多操作' }).hover()
+  await page.getByRole('menuitem', { name: '删除角色' }).click()
+  editor = page.locator('.el-message-box:visible').filter({ hasText: '删除角色' })
   await editor.locator('textarea').fill('验证只删除无成员的角色')
   await editor.getByRole('button', { name: '确认删除', exact: true }).click()
   await expect(disposable).toHaveCount(0)
@@ -208,12 +250,12 @@ test('Fishing roles render, lock the admin, and assign only reviewer menus throu
   await expect(dialog.getByRole('checkbox', { name: '工作台权限' })).toBeDisabled()
   const search = dialog.getByRole('textbox', { name: '搜索菜单' })
   await search.fill('nothing-found')
-  await expect(dialog.getByText('没有匹配的菜单')).toBeVisible()
+  await expect(dialog.getByText('未找到匹配的菜单或按钮')).toBeVisible()
   await search.clear()
-  await dialog.getByRole('button', { name: '清空' }).click()
+  await dialog.getByRole('button', { name: '取消全选' }).click()
   await expect(dialog.getByText('已选 0 / 3 项')).toBeVisible()
   await dialog.locator('textarea').fill('验证仅改变审核员菜单')
-  await dialog.getByRole('button', { name: '保存授权' }).click()
+  await dialog.getByRole('button', { name: '保存权限' }).click()
   await expect(dialog).toHaveCount(0)
   expect(calls).toHaveLength(1)
   expect(calls[0]).toMatchObject({
@@ -230,7 +272,7 @@ test('Fishing roles render, lock the admin, and assign only reviewer menus throu
     animations: 'disabled'
   })
   await page.setViewportSize({ width: 960, height: 760 })
-  await expect(dialog.getByRole('button', { name: '保存授权' })).toBeInViewport()
+  await expect(dialog.getByRole('button', { name: '保存权限' })).toBeInViewport()
   await page.screenshot({
     path: '.artifacts/fishing-roles-permissions-compact.png',
     animations: 'disabled'

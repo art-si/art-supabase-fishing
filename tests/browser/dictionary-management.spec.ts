@@ -65,7 +65,8 @@ async function fixture(page: Page, baseURL: string) {
     if (url.pathname.endsWith('/fishing_moderation')) return send({ allowed: true })
     if (url.pathname.endsWith('/fishing_console_menus'))
       return send(initialMenus().filter((row) => row.scope !== 'moderator'))
-    if (url.pathname.endsWith('/fishing_dictionaries')) return send([group])
+    if (url.pathname.endsWith('/fishing_dictionaries'))
+      return send([group, { ...group, code: 'fishSpecies', name: '鱼种', options: [] }])
     const { action, payload } = request.postDataJSON() ?? {}
     if (url.pathname.endsWith('/fishing_admin')) {
       if (action === 'session')
@@ -79,6 +80,13 @@ async function fixture(page: Page, baseURL: string) {
       if (action === 'custom_dictionary_list') return send(custom)
       if (action === 'custom_dictionary_save_type') {
         requests.push(action)
+        const existing = custom.find((item) => item.code === payload.code)
+        if (existing) {
+          expect(payload.version).toBe(existing.version)
+          existing.name = payload.label
+          existing.version++
+          return send({ ok: true })
+        }
         custom.push({
           code: payload.code,
           name: payload.label,
@@ -111,6 +119,28 @@ async function fixture(page: Page, baseURL: string) {
   return { requests, unexpected }
 }
 
+test.describe('Touch controls on shared management pages', () => {
+  test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } })
+
+  test('a touch user can open the correct type without hovering or writing', async ({
+    page,
+    baseURL
+  }) => {
+    if (!baseURL) throw new Error('Missing local test base URL')
+    const { requests, unexpected } = await fixture(page, baseURL)
+    await page.goto('/#/system/dictionaries')
+    const add = page.getByRole('button', { name: '为鱼种新增选项' })
+    await expect(add).toBeVisible()
+    await add.tap()
+    const dialog = page.getByRole('dialog').filter({ hasText: '新增选项 · 鱼种' })
+    await expect(dialog.locator('.dict-entry-type__code')).toContainText('fishSpecies')
+    await dialog.getByRole('button', { name: '取消' }).tap()
+    await expect(dialog).not.toBeVisible()
+    expect(requests).toEqual([])
+    expect(unexpected).toEqual([])
+  })
+})
+
 test('Fishing dictionary has details and creates only isolated custom type and option', async ({
   page,
   baseURL
@@ -129,7 +159,28 @@ test('Fishing dictionary has details and creates only isolated custom type and o
   })
   await page.keyboard.press('Escape')
   await expect(detail).toHaveCount(0)
-  await page.getByRole('button', { name: '新增字典类型' }).click()
+  const onboarding = page.getByRole('button', { name: '知道了', exact: true })
+  if (await onboarding.isVisible()) await onboarding.click()
+  const species = page.locator('.dict-type-tree__node').filter({ hasText: '鱼种' })
+  await species.hover()
+  const add = species.getByRole('button', { name: '为鱼种新增选项' })
+  await expect(add).toBeVisible()
+  await expect(species.getByRole('button', { name: '编辑鱼种' })).toBeDisabled()
+  await expect(species.getByRole('button', { name: '删除鱼种' })).toHaveAttribute(
+    'title',
+    /移动端共用/
+  )
+  await page.screenshot({ path: '.artifacts/fishing-dictionary-hover.png', animations: 'disabled' })
+  await add.click()
+  const option = page.getByRole('dialog').filter({ hasText: '新增选项 · 鱼种' })
+  await expect(option.locator('.dict-entry-type__code')).toContainText('fishSpecies')
+  await page.keyboard.press('Escape')
+  await expect(option).not.toBeVisible()
+  expect(requests).toEqual([])
+  await page
+    .locator('.dict-type-tree__titlebar')
+    .getByRole('button', { name: '新增字典类型' })
+    .click()
   let dialog = page.getByRole('dialog').filter({ hasText: '新增自定义字典类型' })
   await dialog.getByPlaceholder('custom_ 后接小写字母、数字或下划线').fill('custom_test')
   await dialog.getByPlaceholder('请输入显示名称').fill('浏览器测试类型')
@@ -137,15 +188,36 @@ test('Fishing dictionary has details and creates only isolated custom type and o
   await page.screenshot({ path: '.artifacts/fishing-dictionary-type.png', animations: 'disabled' })
   await dialog.getByRole('button', { name: '保存' }).click()
   await expect(page.getByRole('heading', { name: '浏览器测试类型' })).toBeVisible()
-  await page.getByRole('button', { name: '新增选项' }).click()
+  const custom = page.locator('.dict-type-tree__node').filter({ hasText: 'custom_test' })
+  await custom.locator('.dict-type-tree__label').focus()
+  await expect(custom.getByRole('button', { name: '删除浏览器测试类型' })).toBeEnabled()
+  const edit = custom.getByRole('button', { name: '编辑浏览器测试类型' })
+  await expect(edit).toBeVisible()
+  await custom.hover()
+  await page.screenshot({
+    path: '.artifacts/fishing-dictionary-custom-hover.png',
+    animations: 'disabled'
+  })
+  await edit.click()
+  dialog = page.getByRole('dialog').filter({ hasText: '编辑自定义字典类型' })
+  await dialog.getByPlaceholder('请输入显示名称').fill('已编辑类型')
+  await dialog.getByPlaceholder('请填写字典变更原因').fill('验证悬停编辑当前字典')
+  await dialog.getByRole('button', { name: '保存' }).click()
+  await expect(page.getByRole('heading', { name: '已编辑类型' })).toBeVisible()
+  await page.getByRole('button', { name: '新增选项', exact: true }).click()
   dialog = page.getByRole('dialog').filter({ hasText: '新增选项' })
   await dialog.getByPlaceholder('请输入选项名称').fill('fixture_option')
   await dialog.getByPlaceholder('请输入显示名称').fill('可维护选项')
   await dialog.getByPlaceholder('请填写字典变更原因').fill('仅隔离环境新增')
   await dialog.getByRole('button', { name: '保存' }).click()
   await expect(page.getByRole('row').filter({ hasText: '可维护选项' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '删除类型' })).toBeDisabled()
-  expect(requests).toEqual(['custom_dictionary_save_type', 'custom_dictionary_save_option'])
+  await custom.hover()
+  await expect(custom.getByRole('button', { name: '删除已编辑类型' })).toBeDisabled()
+  expect(requests).toEqual([
+    'custom_dictionary_save_type',
+    'custom_dictionary_save_type',
+    'custom_dictionary_save_option'
+  ])
   expect(unexpected).toEqual([])
   await page.screenshot({
     path: '.artifacts/fishing-dictionary-custom.png',

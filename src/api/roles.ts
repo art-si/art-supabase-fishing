@@ -1,4 +1,4 @@
-import { FishingError, isObject, rpc } from './client'
+import { FishingError, isObject, rpc, str } from './client'
 
 const menuIds = ['overview', 'posts', 'spots', 'system', 'history', 'security'] as const
 export const reviewerChoices = ['posts', 'spots', 'history'] as const
@@ -124,8 +124,13 @@ function isUuid(value: unknown): value is string {
   return typeof value === 'string' && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)
 }
 
-export async function readCustomReviewerRoles(signal?: AbortSignal) {
-  const data = await rpc('fishing_console_roles', 'custom_list', {}, signal)
+export async function readCustomReviewerRoles(signal?: AbortSignal, memberRoleId?: string) {
+  const data = await rpc(
+    'fishing_console_roles',
+    'custom_list',
+    memberRoleId ? { memberRoleId } : {},
+    signal
+  )
   if (
     !isObject(data) ||
     !Array.isArray(data.roles) ||
@@ -155,7 +160,17 @@ export async function readCustomReviewerRoles(signal?: AbortSignal) {
       members: entry.members
     }
   })
-  return { roles, eligibleModeratorIds: data.eligibleModeratorIds }
+  const profiles = isObject(data.moderatorProfiles) ? data.moderatorProfiles : {}
+  function moderatorProfile(id: string) {
+    const profile = profiles[id]
+    if (!isObject(profile)) return
+    return {
+      nickname: str(profile.nickname),
+      handle: str(profile.handle),
+      avatarPath: isObject(profile.avatar) ? str(profile.avatar.path) : ''
+    }
+  }
+  return { roles, eligibleModeratorIds: data.eligibleModeratorIds, moderatorProfile }
 }
 
 export async function changeCustomReviewerRole(

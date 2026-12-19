@@ -59,7 +59,9 @@
     if (!staff.value?.pages.includes(id)) return false
     const { path } = sectionTarget(id)
     return menuStore.menuList.some(
-      (row) => row.path === path || row.children?.some((child) => child.path === path)
+      (row) =>
+        row.meta.canonicalPath === path ||
+        row.children?.some((child) => child.meta.canonicalPath === path)
     )
   }
   const queues = [
@@ -86,7 +88,13 @@
           }))
   )
   function openQueue({ key }: BusinessWorkspaceMetric) {
-    if (key && canOpen(key)) void router.push(sectionTarget(key, { state: 'pending' }))
+    if (key && canOpen(key))
+      void router.push(
+        sectionTarget(
+          key,
+          key === 'spots' ? { tab: 'spots', state: 'pending' } : { state: 'pending' }
+        )
+      )
   }
   const who = computed(() => [staff.value?.name, staffRole.value].join(' · '))
   const rows = computed(() =>

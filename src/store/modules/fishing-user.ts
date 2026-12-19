@@ -1,24 +1,21 @@
 import { computed, onScopeDispose, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import type { User } from '@supabase/supabase-js'
-import { useUserStore } from '@/store/modules/user'
+import type { SessionEffects } from '@/router/session'
 import {
   readAccountIdentity,
   readStaffProfile,
   sendCode,
   signIn,
   signOut,
+  type MyProfile,
   type Staff
 } from '@fishing/api/account'
 import { fishing, FishingError, isObject, str } from '@fishing/api/client'
-import { loadDictionaries, resetDictionaries } from '@fishing/api/dictionaries'
+import { resetDictionaries } from '@fishing/api/dictionaries'
 import { loginIdentifier } from '@fishing/domain/identity'
 
 type CloseReason = 'logout' | 'expired'
-type SessionEffects = {
-  closed: (reason: CloseReason) => Promise<void>
-  refreshed: (capabilityChanged: boolean) => Promise<void>
-}
 
 export const useFishingUserStore = defineStore('fishing-user', () => {
   const staff = shallowRef<Staff>()
@@ -105,6 +102,12 @@ export const useFishingUserStore = defineStore('fishing-user', () => {
   function updateCommentStatus(accountId: string, enabled: boolean) {
     if (staff.value?.id === accountId) staff.value = { ...staff.value, comments: enabled }
   }
+  function syncMyProfile(profile: MyProfile) {
+    if (identity.value?.id !== profile.id) return
+    if (staff.value?.id === profile.id)
+      staff.value = { ...staff.value, name: profile.nickname, handle: profile.handle }
+    refreshAvatar(profile.avatar)
+  }
   function clearIdentity() {
     refreshAvatar()
     staff.value = undefined
@@ -113,7 +116,8 @@ export const useFishingUserStore = defineStore('fishing-user', () => {
   }
   async function requestBinding(email: string) {
     const address = loginIdentifier(email)?.email
-    if (!address || !identity.value) throw new FishingError('email', '请先登录并填写有效邮箱。')
+    if (!identity.value) throw new FishingError('email', '请先登录后再绑定邮箱。')
+    if (!address) throw new FishingError('email', '请输入有效的邮箱地址。')
     const { data, error } = await fishing.auth.updateUser(
       { email: address },
       { emailRedirectTo: new URL(import.meta.env.BASE_URL, location.origin).href }
@@ -144,7 +148,6 @@ export const useFishingUserStore = defineStore('fishing-user', () => {
       throw new FishingError('email', '账号不匹配，请重新登录。')
     }
   }
-  let initialRestore: Promise<boolean> | undefined
   let currentEffects: SessionEffects | undefined
   let detach: (() => void) | undefined
   let closing = false
@@ -168,34 +171,9 @@ export const useFishingUserStore = defineStore('fishing-user', () => {
   /** Clear only the local auth shell. The caller decides whether and where to navigate. */
   function clearFishingSession() {
     clearIdentity()
-    const user = useUserStore()
-    user.setUserInfo({})
-    user.setLoginStatus(false)
     resetDictionaries()
-    user.clearDictionaryCache()
   }
-
-  function restoreFishingSessionOnce(): Promise<boolean> {
-    return (initialRestore ??= restore().then(
-      () => true,
-      () => {
-        clearFishingSession()
-        initialRestore = Promise.resolve(true)
-        return false
-      }
-    ))
-  }
-
-  async function prepareFishingSession() {
-    const info = staff.value
-    if (!info) return
-    useUserStore().setUserInfo({ userId: info.id, nickName: info.name, platformSuper: false })
-    await loadDictionaries()
-  }
-
-  function markFishingSessionReady() {
-    useUserStore().setLoginStatus(true)
-  }
+  const shouldRevalidate = () => !closing && !!(staff.value || pendingMail.value)
 
   async function closeSession(reason: CloseReason) {
     clearFishingSession()
@@ -221,35 +199,12 @@ export const useFishingUserStore = defineStore('fishing-user', () => {
   function setupFishingSession(effects: SessionEffects) {
     detach?.()
     currentEffects = effects
-    initialRestore = undefined
     const controller = new AbortController()
-    let rechecking = false
 
     const expire = () => {
       if (!closing) void closeSession('expired').catch(() => {})
     }
     window.addEventListener('fishing-access-changed', expire, { signal: controller.signal })
-    document.addEventListener(
-      'visibilitychange',
-      async () => {
-        if (document.hidden || closing || (!staff.value && !pendingMail.value) || rechecking) return
-        rechecking = true
-        const before = fishingCapabilityKey()
-        try {
-          await restore()
-          if (!staff.value || closing || controller.signal.aborted) return
-          const changed = before !== fishingCapabilityKey()
-          void prepareFishingSession()
-          markFishingSessionReady()
-          await effects.refreshed(changed)
-        } catch {
-          expire()
-        } finally {
-          rechecking = false
-        }
-      },
-      { signal: controller.signal }
-    )
     const { data } = fishing.auth.onAuthStateChange((event) => {
       // Keep async account/route actions out of the SDK auth callback.
       if (event === 'SIGNED_OUT' && identity.value)
@@ -275,15 +230,15 @@ export const useFishingUserStore = defineStore('fishing-user', () => {
     avatarUrl,
     staffRole,
     updateCommentStatus,
+    syncMyProfile,
     authenticate,
     sendCode,
     restore,
     requestBinding,
     verifyBinding,
     fishingCapabilityKey,
-    restoreFishingSessionOnce,
-    prepareFishingSession,
-    markFishingSessionReady,
+    clearFishingSession,
+    shouldRevalidate,
     logout,
     setupFishingSession
   }

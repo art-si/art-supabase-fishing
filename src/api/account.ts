@@ -1,5 +1,35 @@
 import { fishing, FishingError, isObject, rpc, str } from './client'
 import { loginIdentifier } from '@fishing/domain/identity'
+import type { Profile } from './catalog'
+
+function myProfile(value: unknown, userId: string) {
+  if (!isObject(value) || value.id !== userId || !str(value.handle) || !str(value.nickname))
+    throw new FishingError('profile', '无法核对当前账号资料，请刷新后重试。')
+  const avatar = isObject(value.avatar) ? value.avatar : null
+  return {
+    id: userId,
+    handle: str(value.handle),
+    nickname: str(value.nickname),
+    city: str(value.city),
+    method: str(value.method),
+    bio: str(value.bio),
+    avatar: avatar ? { id: str(avatar.id), path: str(avatar.path) } : null
+  }
+}
+export type MyProfile = ReturnType<typeof myProfile>
+export async function readMyProfile(userId: string) {
+  const data = await rpc('fishing_read', 'profile')
+  return myProfile(isObject(data) ? data.profile : null, userId)
+}
+export async function saveMyProfile(before: MyProfile, next: Profile, avatarId?: string | null) {
+  // The server identifies the writer from the session. Omit untouched fields, including the avatar.
+  const changes: Partial<Profile> & { avatar_id?: string | null } = {}
+  for (const field of ['nickname', 'city', 'method', 'bio'] as const)
+    if (next[field] !== before[field]) changes[field] = next[field]
+  if (avatarId !== undefined) changes.avatar_id = avatarId
+  if (!Object.keys(changes).length) return before
+  return myProfile(await rpc('fishing_write', 'update_profile', changes), before.id)
+}
 
 export interface Staff {
   id: string
