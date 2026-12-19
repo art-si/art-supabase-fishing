@@ -3,6 +3,7 @@ dist/
 .artifacts/
 .agents/skills/
 .env*
+!.env
 !.env.example
 *.log
 test-results/

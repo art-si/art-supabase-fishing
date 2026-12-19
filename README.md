@@ -4,7 +4,9 @@
 
 ## 本地运行
 
-使用 Node.js 22.21+ 和 pnpm 11.28.2。工作区中的 .env.local 仅用于本机，其他检出请从 .env.example 创建并填入 Fishing 的公开密钥（sb_publishable_ 开头）。不要传入其他项目的环境变量。地图选点还需要在 `.env.local` 配置与 Fishing H5 一致的高德 Web JS 公开 Key `VITE_AMAP_KEY`。默认使用 Fishing 的 `amap-js` 与 `amap` 服务，正式站点须加入地图服务的来源白名单。
+使用 Node.js 22.21+ 和 pnpm 11.28.2。仓库已提供 Fishing 项目的公开地址和浏览器用 publishable key，新检出不必创建 .env.local 也能启动。不要放入其他项目的配置、Supabase 服务端密钥或账号密码。
+
+地图选点如需高德 Web JS Key，按 .env.example 在未跟踪的 .env.local 填写 VITE_AMAP_KEY。默认使用 Fishing 的 amap-js 与 amap 服务，正式站点须加入地图服务的来源白名单。高德安全密钥只由代理服务读取，不放进 Web 环境变量。
 
 本地开发与预览时可将 `FISHING_MOBILE_ROOT` 设为本机受信任的 `supabase-mobile-fishing` 仓库绝对路径。Vite 在服务端复用 H5 的地图代理和该仓的本地安全配置，只有回环地址使用本地代理。浏览器不得配置高德安全密钥。
 
