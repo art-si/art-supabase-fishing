@@ -96,7 +96,7 @@ npm run dev
 ## 验证
 
 - pnpm check 执行公共包边界、类型、代码风格、界面规则与策略单元测试。
-- pnpm build 后运行 pnpm test:e2e。使用 Playwright 的 Chromium，必要时先执行 pnpm exec playwright install chromium。用例拦截 Supabase 请求，使用合成资料，不发送短信、邮件或真实审核决定。
+- pnpm build 后运行 pnpm test:e2e。使用 Playwright 的 Chromium，必要时先执行 pnpm exec playwright install chromium。用例拦截 Supabase 请求，使用合成资料，不发送短信、邮件或真实审核决定。 新检出跑地图定位用例时，可在临时 PowerShell 中先执行 `$env:VITE_AMAP_KEY = 'playwright-local-stub'` 再构建；定位由测试模拟，不需要真实高德 Key，不要发布该测试产物。
 - supabase/tests 为仅限数据库所有者运行的事务断言，需已有站点管理员及普通账号。脚本结尾回滚，不可截断执行。
 
 
