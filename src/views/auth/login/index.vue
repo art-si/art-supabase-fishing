@@ -99,6 +99,7 @@
   </ArtDialog>
 </template>
 <script setup lang="ts">
+  import { useFishingUserStore } from '@fishing/store/modules/fishing-user'
   import ArtLoginLayout from '@/components/core/views/login/art-login-layout.vue'
   import ArtLoginChannels from '@/components/core/views/login/art-login-channels.vue'
   import LoginForm from '@/views/auth/login/modules/login-form.vue'
@@ -112,10 +113,12 @@
   import type { ArtDialogExpose } from '@/components/core/dialogs/art-dialog/types'
   import { useIntervalFn } from '@vueuse/core'
   import { ElMessage } from 'element-plus'
-  import { authenticate, sendCode } from '@fishing/api/account'
   import { feedback } from '@fishing/api/client'
   import { loginIdentifier } from '@fishing/domain/identity'
+  import { resolveRouteInitializationTarget } from '@/router/guards/route-initialization'
   import { vision } from './vision'
+  const userStore = useFishingUserStore()
+  const { authenticate, sendCode } = userStore
 
   const methods = {
     all: {
@@ -219,7 +222,7 @@
         writeRememberedIdentifier(identifier)
         void requestBrowserPasswordSave(identifier, password)
       }
-      await router.replace('/')
+      await router.replace(resolveRouteInitializationTarget(route.query.redirect))
     } catch (e) {
       error.value = signedIn ? '账号验证已通过，管理页面未能载入。请刷新页面重试。' : feedback(e)
     } finally {

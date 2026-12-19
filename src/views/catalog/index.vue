@@ -1,8 +1,11 @@
 <template><CatalogList :key="route.fullPath" :section="section" /></template>
 <script setup lang="ts">
+  import { storeToRefs } from 'pinia'
+  import { useFishingUserStore } from '@fishing/store/modules/fishing-user'
   import { workspaceFor } from '@fishing/domain/catalog'
-  import { staff } from '@fishing/api/account'
   import CatalogList from './modules/catalog-list.vue'
+  const { staff } = storeToRefs(useFishingUserStore())
+
   const route = useRoute()
   const section = computed(() => {
     const id = String(route.meta.section)

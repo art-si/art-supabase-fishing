@@ -106,12 +106,14 @@
   </ArtDialog>
 </template>
 <script setup lang="ts">
+  import { storeToRefs } from 'pinia'
+  import { useFishingUserStore } from '@fishing/store/modules/fishing-user'
   import { ElMessage } from 'element-plus'
   import type { FormItem } from '@/components/core/forms/art-form/index.vue'
-  import { staff } from '@fishing/api/account'
   import { review } from '@fishing/api/catalog'
   import { FishingError, feedback, isObject, rpc } from '@fishing/api/client'
   import type { ArtDialogExpose } from '@/components/core/dialogs/art-dialog/types'
+  const { staff } = storeToRefs(useFishingUserStore())
 
   const channels = [
     { id: 'posts', name: '钓鱼圈' },
@@ -258,7 +260,7 @@
     try {
       const [value, user] = await Promise.all([
         rpc('fishing_admin', 'comment_settings', { id: id.value }),
-        personal.value ? review('users', id.value) : undefined
+        personal.value ? review('users', id.value, undefined, staff.value?.id) : undefined
       ])
       if (seq !== sequence) return
       if (user) person.value = (user.profile?.nickname || '钓友') + ' · ' + user.content.handle

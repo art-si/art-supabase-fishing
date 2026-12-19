@@ -40,6 +40,8 @@
   </ArtDialog>
 </template>
 <script setup lang="ts">
+  import { storeToRefs } from 'pinia'
+  import { useFishingUserStore } from '@fishing/store/modules/fishing-user'
   import { useArtFeedback } from '@/hooks/core/useArtFeedback'
   import { ElMessage } from 'element-plus'
   import MasterDataDeleteGuard from '@/components/business/master-data-delete-guard/index.vue'
@@ -49,7 +51,6 @@
   import { fetchRegionOptions, type RegionOption } from '@/api/region-options'
   import { dictError, loadDictionaries } from '@fishing/api/dictionaries'
   import { useAuth } from '@/hooks/core/useAuth'
-  import { staff } from '@fishing/api/account'
   import { feedback, FishingError } from '@fishing/api/client'
   import {
     review,
@@ -59,6 +60,7 @@
     type Row
   } from '@fishing/api/catalog'
   import { label } from '@fishing/domain/catalog'
+  const { staff } = storeToRefs(useFishingUserStore())
 
   const emit = defineEmits<{ saved: []; removed: [] }>()
   const { confirmDelete } = useArtFeedback()
@@ -253,7 +255,7 @@
       return
     loadingId.value = row.id
     try {
-      const fresh = await review('users', row.id)
+      const fresh = await review('users', row.id, undefined, staff.value?.id)
       if (loadingId.value !== row.id) return
       if (
         !fresh.profile ||

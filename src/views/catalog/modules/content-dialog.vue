@@ -7,15 +7,17 @@
   </ArtDialog>
 </template>
 <script setup lang="ts">
+  import { storeToRefs } from 'pinia'
+  import { useFishingUserStore } from '@fishing/store/modules/fishing-user'
   import { useArtFeedback } from '@/hooks/core/useArtFeedback'
   import { ElMessage } from 'element-plus'
   import type { ArtDialogExpose } from '@/components/core/dialogs/art-dialog/types'
   import type { FormItem } from '@/components/core/forms/art-form/index.vue'
   import { useDictionaryOptions } from '@/hooks/core/useDictionaryOptions'
-  import { staff } from '@fishing/api/account'
   import { feedback, rpc, FishingError, isObject, str } from '@fishing/api/client'
   import type { Row } from '@fishing/api/catalog'
   import { sections } from '@fishing/domain/catalog'
+  const { staff } = storeToRefs(useFishingUserStore())
 
   const props = defineProps<{ section: string }>()
   const emit = defineEmits<{ saved: []; removed: [] }>()

@@ -29,6 +29,20 @@ const errors: Record<string, string> = {
   SELF_REPORT_REVIEW: '相关举报须交给其他审核员处理。',
   COMMENTS_DISABLED: '全站评论已关闭，暂时无法执行此操作。',
   ZONE_EXPIRED: '此禁钓提醒已过期，请核实有效期。',
+  CONFIGURATION_FORBIDDEN: '只有内置平台管理员可以修改菜单和字典。',
+  MENU_FORBIDDEN: '当前账号不能维护菜单。',
+  ROLE_CONFLICT: '角色或菜单目录已被更新，请刷新后重新分配。',
+  ROLE_FORBIDDEN: '当前账号不能读取或修改角色配置。',
+  ROLE_MENU_OUTSIDE_BASE: '自定义角色只能选择审核员已有的菜单。',
+  ROLE_NAME_EXISTS: '已有同名角色，请换一个名称。',
+  ROLE_MEMBER_UNAVAILABLE: '所选人员已不是可分配的审核员，请刷新后核对。',
+  ROLE_MEMBER_CONFLICT: '所选审核员已有其他自定义角色，请先解除原分配。',
+  ROLE_IN_USE: '该角色仍有成员，请先移出成员再删除。',
+  MENU_NOT_EMPTY: '目录还有下属菜单，请先移走后再删除。',
+  MENU_EXISTS: '目录标识已存在，请换一个。',
+  MENU_REFERENCED: '该目录仍有关联记录，不能删除。',
+  MENU_CONFLICT: '该菜单已在其他会话修改，请刷新后重新编辑。',
+  MENU_PROTECTED: '该入口始终保留，不能隐藏或停用。',
   NO_CHANGES: '内容没有变化。',
   SPOT_LOCATION_PROHIBITED: '此处已被标记为禁钓，请重新选择水域。',
   PHONE_CONFIRMATION_REQUIRED: '请先在移动端完成手机号验证。',
@@ -62,6 +76,8 @@ export function feedback(error: unknown, fallback = '请求未完成，请检查
 export async function rpc(
   name:
     | 'fishing_admin'
+    | 'fishing_console_menus'
+    | 'fishing_console_roles'
     | 'fishing_read'
     | 'fishing_write'
     | 'fishing_spot_community'
@@ -70,9 +86,11 @@ export async function rpc(
     | 'fishing_reports'
     | 'fishing_zones_write',
   action: string,
-  payload: Record<string, unknown> = {}
+  payload: Record<string, unknown> = {},
+  signal?: AbortSignal
 ): Promise<unknown> {
-  const { data, error } = await fishing.rpc(name, { action, payload })
+  const request = fishing.rpc(name, { action, payload })
+  const { data, error } = await (signal ? request.abortSignal(signal) : request)
   if (error) {
     const code = errors[error.message] ? error.message : error.code
     if (

@@ -10,10 +10,14 @@
 
 ```powershell
 pnpm install --frozen-lockfile
-pnpm dev
+npm run dev
 ```
 
+也可使用 `pnpm dev` 启动。两种启动方式使用同一套依赖：按锁文件用 pnpm 安装，不要用 `npm install` 覆盖安装。缺少 Vite 或 Pro 路径报错时，先重新执行上面的安装命令；WebStorm 的 TypeScript 解释器使用项目的 `node_modules/typescript`。
+
 开发地址为 http://127.0.0.1:3026/ 。构建命令为 pnpm build，输出 dist/。支持静态 HTTPS 站点和 Hash 路由。部署在子目录时设置 VITE_BASE_URL 为以斜线开始和结束的目录。发布前在 Fishing Auth 的 Redirect URLs 增加该站点的精确根地址（含子目录与末尾斜线），不改移动端已有跳转配置。
+
+开发服务支持本机和同一可信局域网：本机用 127.0.0.1，其他设备用 Vite 显示的 Network IPv4 地址。保持开发端口，不将开发服务暴露到公网。
 
 ## 共用 Pro
 
@@ -92,3 +96,18 @@ pnpm dev
 - pnpm check 执行公共包边界、类型、代码风格、界面规则与策略单元测试。
 - pnpm build 后运行 pnpm test:e2e。使用 Playwright 的 Chromium，必要时先执行 pnpm exec playwright install chromium。用例拦截 Supabase 请求，使用合成资料，不发送短信、邮件或真实审核决定。
 - supabase/tests 为仅限数据库所有者运行的事务断言，需已有站点管理员及普通账号。脚本结尾回滚，不可截断执行。
+
+
+## Web 菜单与上线顺序
+
+- 钓友集 Web 登录后从自身 Fishing 项目的 `fishing_console_menus` 读取已授权菜单，使用固定版本 `art-supabase-pro` 的构树、路径处理、路由注册和组件加载。客户端不回退到内置业务菜单；登录、账号恢复和错误页仍是框架入口。
+- 路由入口只装配实例和守卫。静态壳、动态注册、导航守卫各自独立；Fishing 会话恢复与主动登出在应用自己的认证服务中处理，守卫只接管页面跳转，避免和退出请求抢导航。
+- 站点管理员可在「管理与安全 → 菜单管理」修改已接入页面的标题、Remix 图标、排序、显示和启用状态。隐藏只影响侧栏，已知地址仍可打开；停用不注册路由，直达链接也失效。工作台、管理目录、菜单管理和审核员账号安全是保留入口。页面地址、组件和可访问角色不允许在此改动；新增页面需同时有业务实现和经过审核的菜单种子。菜单不授予业务权限，原各 Fishing RPC 仍独立验权。
+- 发布时**先**在 Fishing 项目审查、应用 `supabase/migrations/20261219023247_fishing_console_navigation.sql`，回读种子，并核对站点管理员和审核员的菜单；**再**发布 Web 前端。旧数据库没有该 RPC 时，新前端显示可重试的页面加载错误，不会绕过权限展示静态菜单。此迁移不接企业 Pro 数据库，不改变移动端接口。
+- 隔离 SQL 回归：在空白本地 PostgreSQL 中依次执行 `supabase/tests/fixtures/console-navigation-fixture.sql`、上述菜单迁移、`supabase/tests/console-navigation.sql`。夹具只模拟现有会话的三个测试主体，不能跑在线上库。
+
+钓友集账号会话由 src/store/modules/fishing-user.ts 的 Pinia Store 管理，账号网络请求在 src/api/account.ts，路由读取登录状态并处理导航。钓友集复用 Pro 布局，不使用 Pro 的企业账号或权限数据。
+
+### 钓友集配置管理员
+
+菜单和业务字典共用钓友集后端的配置写权限。平台管理员是独立的内置绑定，按已核验账号的用户 UUID 写入私有角色表，不按浏览器、手机号、邮箱或用户资料自动授权。普通管理员的导航读取和既有审核权限不变；前端按会话返回的配置写权限显示操作。字典的停用保留历史值，固定编码只允许调整名称和排序，不能改写或删除。菜单只管理已注册的钓友集页面，不注册任意组件，也不删除受保护入口。

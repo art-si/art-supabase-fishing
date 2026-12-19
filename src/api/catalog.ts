@@ -1,9 +1,8 @@
 import { fishing, rpc, isObject, str, FishingError } from './client'
 import { publicFacts, waterDetails, type PublicFacts } from './public-facts'
 import type { Point } from './places'
-import { staff } from './account'
 
-export interface Profile {
+interface Profile {
   nickname: string
   city: string
   method: string
@@ -120,8 +119,7 @@ export async function overview() {
     const v = record(info)
     stats[name] = { today: count(v.today), total: count(v.total), waiting: count(v.waiting) }
   }
-  if (staff.value) staff.value = { ...staff.value, comments: result.comments === true }
-  return stats
+  return { stats, comments: result.comments === true }
 }
 async function evidence(data: Record<string, unknown>): Promise<Evidence> {
   const author = isObject(data.author) ? data.author : {}
@@ -168,7 +166,12 @@ export function releaseReview(detail?: Review) {
     for (const file of item?.media ?? [])
       if (file.url.startsWith('blob:')) URL.revokeObjectURL(file.url)
 }
-export async function review(section: string, id: string, origin?: Point): Promise<Review> {
+export async function review(
+  section: string,
+  id: string,
+  origin?: Point,
+  viewerId?: string
+): Promise<Review> {
   const data = record(await rpc('fishing_admin', 'item', { section, id, origin }))
   const report = section === 'reports' ? record(data.report) : undefined
   const content = report
@@ -203,7 +206,7 @@ export async function review(section: string, id: string, origin?: Point): Promi
           }
         : undefined,
     canDelete: data.can_delete === true,
-    self: data.needs_other_reviewer === true || author.id === staff.value?.id,
+    self: data.needs_other_reviewer === true || (!!viewerId && author.id === viewerId),
     report: report
       ? {
           available: content.status === 'published',

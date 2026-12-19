@@ -1,17 +1,17 @@
 <template>
   <div class="business-workspace-page art-full-height">
     <BusinessWorkspaceHeader
-      :title="workspace?.title || page.title"
+      :title="pageTitle"
       :description="page.description"
       :eyebrow="groupTitle[page.group]"
-      :icon="workspace?.icon || page.icon"
+      :icon="String(route.meta.icon || page.icon)"
       density="compact"
     >
       <template v-if="tabs.length > 1" #toolbar>
         <ElSelect
           v-if="narrow"
           :model-value="section"
-          :aria-label="workspace?.title + '分区'"
+          :aria-label="pageTitle + '分区'"
           class="w-full"
           @change="switchSection"
         >
@@ -23,7 +23,7 @@
           v-else
           :model-value="section"
           :options="tabs"
-          :aria-label="workspace?.title + '分区'"
+          :aria-label="pageTitle + '分区'"
           class="max-w-full"
           @change="switchSection"
         >
@@ -56,7 +56,7 @@
           }}
         </ElButton>
         <ElButton
-          v-if="staff?.owner && commentPage && !channelOpen"
+          v-if="staff?.owner && commentPage && !channelOpen && router.hasRoute('Fishing_users')"
           @click="router.push(sectionTarget('users', { panel: 'comments' }))"
         >
           <ArtSvgIcon icon="ri:chat-check-line" />评论设置
@@ -112,7 +112,7 @@
           rowKey: 'id',
           stripe: false,
           emptyText: '暂无匹配的记录',
-          emptyDescription: search.length ? '可调整筛选条件或重置查询。' : '请刷新后重试。'
+          emptyDescription: '可调整筛选条件或重置查询。'
         }"
       />
     </div>
@@ -149,6 +149,7 @@
   </div>
 </template>
 <script setup lang="tsx">
+  import { useFishingUserStore } from '@fishing/store/modules/fishing-user'
   import { useMediaQuery } from '@vueuse/core'
   import PublishDialog from './publish-dialog.vue'
   import { useContentActions, useWorkspaceLocation } from './use-content-actions'
@@ -171,7 +172,6 @@
   import { ElAvatar, ElTag } from 'element-plus'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import { getPage, userPortraits, type Row } from '@fishing/api/catalog'
-  import { avatarUrl, staff } from '@fishing/api/account'
   import {
     displayTime,
     label,
@@ -181,6 +181,8 @@
     tone
   } from '@fishing/domain/catalog'
   import ReviewDrawer from './review-drawer.vue'
+  const { avatarUrl, staff } = storeToRefs(useFishingUserStore())
+
   const { section } = defineProps<{ section: string }>()
   const groupTitle: Record<string, string> = {
     community: 'COMMUNITY MODERATION',
@@ -190,6 +192,7 @@
   const page = sections[section],
     route = useRoute()
   const router = useRouter()
+  const pageTitle = computed(() => String(route.meta.title || page.title))
   const workspace = workspaceFor(section)
   const compact = useMediaQuery('(max-width: 1640px)')
   const narrow = useMediaQuery('(max-width: 900px)')

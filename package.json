@@ -14,7 +14,8 @@
     "url": "https://gitee.com/art-si/art-supabase-fishing.git"
   },
   "scripts": {
-    "dev": "vite --host 127.0.0.1 --strictPort",
+    "predev": "node scripts/check-dev-dependencies.mjs",
+    "dev": "vite --host 0.0.0.0 --strictPort",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsx vite.config.ts --typecheck",

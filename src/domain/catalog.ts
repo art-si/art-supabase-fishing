@@ -1,4 +1,4 @@
-export const names: Record<string, string> = {
+const names: Record<string, string> = {
   pending: '待处理',
   published: '已发布',
   hidden: '已隐藏',
@@ -90,7 +90,7 @@ export const tone = (code: string) => {
   return 'info'
 }
 const contentStates = ['published', 'hidden', 'pending', 'rejected']
-export interface Section {
+interface Section {
   title: string
   icon: string
   description: string
@@ -216,14 +216,10 @@ export const sections: Record<string, Section> = {
 export const workspaces = [
   {
     id: 'posts',
-    title: '钓友圈',
-    icon: 'ri:chat-1-line',
     tabs: ['posts', 'comments', 'reports', 'updates']
   },
   {
     id: 'spots',
-    title: '钓位管理',
-    icon: 'ri:map-pin-line',
     tabs: ['spots', 'discussions', 'leads', 'zones', 'official']
   }
 ]
@@ -242,7 +238,7 @@ export function displayTime(value: string) {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('zh-CN', { hour12: false })
 }
-export interface Decision {
+interface Decision {
   code: string
   title: string
 }

@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { sections, sectionPath } from '../../src/domain/catalog'
+import type { ConsoleMenu } from '../../src/domain/navigation'
+import { initialMenus } from '../fixtures/navigation'
 const who = '00000000-0000-4000-8000-000000000001'
 const actor = {
   id: who,
@@ -61,6 +63,7 @@ async function intercept(page: Page, role: 'owner' | 'moderator' | 'member' = 'o
     failures: string[] = [],
     calls: Record<string, unknown>[] = []
   const state = {
+    configurationReadOnly: false,
     conflict: false,
     denied: false,
     empty: false,
@@ -78,6 +81,8 @@ async function intercept(page: Page, role: 'owner' | 'moderator' | 'member' = 'o
     uploadFailure: false,
     sms: false
   }
+  const menus = initialMenus()
+  const navigation = { outage: false, conflict: false, ordering: true, lifecycle: false, role }
   const all = { enabled: true, read: true, write: true, reply: true }
   let site = { posts: { ...all }, spots: { ...all } }
   let individual = { posts: { ...all }, spots: { ...all } }
@@ -156,6 +161,133 @@ async function intercept(page: Page, role: 'owner' | 'moderator' | 'member' = 'o
       )
     }
     if (u.pathname.endsWith('/logout')) return send({})
+    if (u.pathname.endsWith('/fishing_console_menus')) {
+      const { action, payload } = req.postDataJSON()
+      if (navigation.outage) return send({ message: 'Fixture unavailable', code: '57P03' }, 503)
+      if (navigation.role === 'member' || (action !== 'navigation' && navigation.role !== 'owner'))
+        return send({ message: 'MENU_FORBIDDEN', code: 'P0001' }, 403)
+      if (action === 'manage')
+        return send(
+          menus.map((entry) =>
+            navigation.lifecycle && ['posts', 'spots'].includes(entry.id)
+              ? { ...entry, movable: true, originalParentId: null }
+              : entry
+          )
+        )
+      if (action === 'navigation')
+        return send(
+          menus.filter(
+            (entry) => entry.enabled && (entry.scope === 'staff' || entry.scope === navigation.role)
+          )
+        )
+      if (['create_directory', 'move', 'delete'].includes(action)) {
+        if (state.configurationReadOnly || !navigation.lifecycle)
+          return send({ message: 'CONFIGURATION_FORBIDDEN', code: 'P0001' }, 403)
+        if (action === 'create_directory') {
+          const slug = String(payload.slug)
+          if (menus.some((entry) => entry.id === 'custom' + slug))
+            return send({ message: 'MENU_EXISTS', code: 'P0001' }, 409)
+          const id = 'custom' + slug
+          menus.push({
+            id,
+            parentId: null,
+            name: 'FishingFolder_' + slug,
+            path: '/fishingmenu/' + slug,
+            component: '/index/index',
+            section: null,
+            scope: 'staff',
+            title: payload.title,
+            icon: payload.icon,
+            sort: payload.sort,
+            enabled: true,
+            hidden: false,
+            protected: true,
+            version: 1,
+            custom: true
+          })
+          calls.push({ action: 'create_menu_directory', ...payload })
+          return send({ ok: true, id })
+        }
+        const row = menus.find((entry) => entry.id === payload.id)
+        if (!row || row.version !== payload.version || navigation.conflict)
+          return send({ message: 'MENU_CONFLICT', code: 'P0001' }, 409)
+        if (action === 'delete') {
+          if (!row.custom || menus.some((entry) => entry.parentId === row.id))
+            return send({ message: 'MENU_NOT_EMPTY', code: 'P0001' }, 409)
+          menus.splice(menus.indexOf(row), 1)
+          calls.push({ action: 'delete_menu', ...payload })
+          return send({ ok: true })
+        }
+        if (
+          !['posts', 'spots'].includes(row.id) ||
+          (payload.parent_id !== null &&
+            !menus.some((entry) => entry.id === payload.parent_id && entry.custom))
+        )
+          return send({ message: 'INVALID_INPUT', code: 'P0001' }, 400)
+        const matches = (parentId: string | null, versions: Record<string, number>) => {
+          const items = menus.filter((entry) => entry.parentId === parentId)
+          return (
+            Object.keys(versions).length === items.length &&
+            items.every((entry) => versions[entry.id] === entry.version)
+          )
+        }
+        if (
+          !matches(row.parentId, payload.source_versions) ||
+          !matches(payload.parent_id, payload.target_versions)
+        )
+          return send({ message: 'MENU_CONFLICT', code: 'P0001' }, 409)
+        row.parentId = payload.parent_id
+        row.version++
+        calls.push({ action: 'move_menu', ...payload })
+        return send({ ok: true })
+      }
+      if (action === 'reorder') {
+        if (state.configurationReadOnly)
+          return send({ message: 'CONFIGURATION_FORBIDDEN', code: 'P0001' }, 403)
+        const ids: string[] = payload.ids
+        const rows = ids.map((id) => menus.find((entry) => entry.id === id))
+        const parent = rows[0]?.parentId
+        if (
+          navigation.conflict ||
+          !rows.length ||
+          new Set(ids).size !== ids.length ||
+          rows.some(
+            (row) => !row || row.parentId !== parent || row.version !== payload.versions[row.id]
+          ) ||
+          menus.filter((entry) => entry.parentId === parent).length !== rows.length
+        )
+          return send({ message: 'MENU_CONFLICT', code: 'P0001' }, 409)
+        calls.push({ action: 'reorder_menu', ...payload })
+        rows.forEach((row, index) => {
+          if (row) {
+            row.sort = (index + 1) * 10
+            row.version++
+            row.updatedAt = '2026-12-19T03:10:00Z'
+          }
+        })
+        return send({ ok: true })
+      }
+      if (action === 'save') {
+        if (state.configurationReadOnly)
+          return send({ message: 'CONFIGURATION_FORBIDDEN', code: 'P0001' }, 403)
+        const row = menus.find((entry) => entry.id === payload.id)
+        if (!row || row.version !== payload.version || navigation.conflict)
+          return send({ message: 'MENU_CONFLICT', code: 'P0001' }, 409)
+        calls.push({ action: 'save_menu', ...payload })
+        const next = payload as Pick<ConsoleMenu, 'title' | 'icon' | 'sort' | 'enabled' | 'hidden'>
+        Object.assign(row, {
+          title: next.title,
+          icon: next.icon,
+          sort: next.sort,
+          enabled: next.enabled,
+          hidden: next.hidden,
+          version: row.version + 1,
+          updatedAt: '2026-12-19T03:10:00Z'
+        })
+        return send({ ok: true })
+      }
+      return send({ message: 'Invalid action' }, 400)
+    }
     if (u.pathname.endsWith('/fishing_dictionaries')) {
       const option = (label: string, i: number) => ({
         label,
@@ -331,20 +463,25 @@ async function intercept(page: Page, role: 'owner' | 'moderator' | 'member' = 'o
       })
     }
     if (data.action === 'save_option') {
+      if (navigation.role !== 'owner' || state.configurationReadOnly)
+        return send({ message: 'CONFIGURATION_FORBIDDEN', code: 'P0001' }, 403)
       calls.push(data.payload)
       state.methods.push(data.payload.value)
       return send({ ok: true })
     }
-    if (data.action === 'access') return send({ allowed: role !== 'member' })
+    if (data.action === 'access') return send({ allowed: navigation.role !== 'member' })
     if (data.action === 'session')
       return send({
-        owner: role === 'owner',
+        owner: navigation.role === 'owner',
+        canManageConfiguration: navigation.role === 'owner' && !state.configurationReadOnly,
+        menuOrdering: navigation.ordering || undefined,
+        menuLifecycle: navigation.lifecycle,
         profile: actor,
         comments: state.comments,
         postComments: state.comments && site.posts.enabled,
         spotComments: state.comments && site.spots.enabled,
         pages: [...Object.keys(sections), 'settings'].filter(
-          (p) => role === 'owner' || !['users', 'settings'].includes(p)
+          (p) => navigation.role === 'owner' || !['users', 'settings'].includes(p)
         )
       })
     if (data.action === 'overview')
@@ -537,10 +674,10 @@ async function intercept(page: Page, role: 'owner' | 'moderator' | 'member' = 'o
     failures.push('Unexpected request ' + u.pathname)
     return send({}, 400)
   })
-  return { events, failures, calls, state }
+  return { events, failures, calls, state, menus, navigation }
 }
-async function login(page: Page, identifier = email, screenshot = false) {
-  await page.goto('/')
+async function login(page: Page, identifier = email, screenshot = false, startPath = '/') {
+  await page.goto(startPath)
   if (screenshot) {
     await expect(page.getByPlaceholder('请输入密码')).toBeVisible()
     await page.screenshot({ path: '.artifacts/login.png', animations: 'disabled' })
@@ -712,7 +849,14 @@ test('owner configures channels in settings and manages cross-platform options',
   await expect(add).toBeVisible()
   const tree = page.locator('.dict-type-tree__virtual-tree')
   await expect(tree).toBeVisible()
-  await expect(page.locator('.el-table__row').filter({ hasText: '台钓' }).first()).toBeVisible()
+  const fishingMethod = page.locator('.el-table__row').filter({ hasText: '台钓' }).first()
+  await expect(fishingMethod).toBeVisible()
+  await fishingMethod.getByRole('button', { name: '编辑', exact: true }).click()
+  const editOption = page.getByRole('dialog').filter({ hasText: '编辑选项' })
+  await expect(editOption.locator('.el-switch')).toBeVisible()
+  await expect(editOption.getByRole('switch')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByText('此业务数据需要接入应用的服务端 API')).toHaveCount(0)
+  await editOption.getByRole('button', { name: '取消' }).click()
   await page.getByRole('button', { name: '全部展开字典目录' }).click()
   await expect(tree.getByText('常用钓法', { exact: true })).toBeVisible()
   await page.screenshot({ path: '.artifacts/dictionaries.png', animations: 'disabled' })
@@ -756,6 +900,27 @@ test('owner configures channels in settings and manages cross-platform options',
   expect(failures).toEqual([])
 })
 
+test('dictionary uses only Fishing and a non-writer administrator stays read-only', async ({
+  page
+}) => {
+  const { state, calls, failures } = await intercept(page)
+  state.configurationReadOnly = true
+  await login(page, email, false, '/#/system/dictionaries')
+  await expect(page).toHaveURL(/#\/system\/dictionaries$/)
+  const first = page.locator('.el-table__row').filter({ hasText: '台钓' }).first()
+  await expect(first).toBeVisible()
+  await expect(first.getByText('启用', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '新增选项' })).toHaveCount(0)
+  await expect(first.getByRole('button', { name: '编辑' })).toHaveCount(0)
+  await page.goto('/#/system/menus')
+  const menuRow = page.getByRole('row').filter({ hasText: '/overview' }).first()
+  await expect(menuRow.getByRole('button', { name: '查看工作台' })).toBeVisible()
+  await expect(menuRow.getByRole('button', { name: '编辑工作台' })).toHaveCount(0)
+  await expect(menuRow.getByRole('button', { name: '更多操作' })).toHaveCount(0)
+  expect(calls).toEqual([])
+  expect(failures).toEqual([])
+})
+
 test('site owner manages accounts with Pro actions, confirmations and self protection', async ({
   page
 }) => {
@@ -792,7 +957,7 @@ test('site owner manages accounts with Pro actions, confirmations and self prote
   await page.getByRole('button', { name: '打开用户菜单' }).click()
   const menu = page.locator('.user-menu-popover:visible')
   await expect(menu.getByText(actor.nickname, { exact: true })).toBeVisible()
-  await expect(menu.getByText('站点管理员', { exact: true })).toBeVisible()
+  await expect(menu.getByText('平台管理员', { exact: true })).toBeVisible()
   await page.screenshot({ path: '.artifacts/users-menu.png', animations: 'disabled' })
   await page.getByRole('button', { name: '打开用户菜单' }).click()
   await page.screenshot({ path: '.artifacts/users.png', animations: 'disabled' })
@@ -1441,5 +1606,296 @@ test('report from source row, zone feedback, disabled comments and compact layou
   await selector.click()
   await page.getByRole('option', { name: '钓位讨论' }).click()
   await expect(page).toHaveURL(/tab=discussions/)
+  expect(failures).toEqual([])
+})
+
+async function openMenuFixture(page: Page, path: string) {
+  await page.addInitScript(
+    (mockSession) => {
+      if (location.hostname === '127.0.0.1' && !sessionStorage.getItem('fishing-console-auth')) {
+        sessionStorage.setItem('fishing-console-auth', JSON.stringify(mockSession))
+      }
+    },
+    { ...session, expires_at: payload.exp }
+  )
+  await page.goto(path, { waitUntil: 'domcontentloaded', timeout: 45000 })
+}
+
+test('database menu changes update Pro navigation, survive refresh and preserve hidden links', async ({
+  page
+}) => {
+  page.setDefaultTimeout(12000)
+  const { calls, failures } = await intercept(page)
+  await openMenuFixture(page, '/#/overview')
+  await expect(page.getByText('社区概况', { exact: true })).toBeVisible()
+  await page.goto('/#/community/comments')
+  await expect(page).toHaveURL(/#\/community\/posts\?tab=comments/)
+  await page.reload()
+  await expect(page.getByText('结合所在动态核对评论与回复，隐藏或恢复可见内容。')).toBeVisible()
+  await page.goto('/#/system/menus')
+  await expect(page.getByRole('heading', { name: '菜单管理', exact: true })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: '所属应用' })).toHaveCount(0)
+
+  const row = page.getByRole('row').filter({ hasText: '/community/posts' })
+  const protectedRow = page.getByRole('row').filter({ hasText: '/overview' })
+  await protectedRow.getByRole('button', { name: '更多操作' }).click()
+  await expect(page.getByText('编辑菜单', { exact: true })).toBeVisible()
+  await expect(page.getByText('停用菜单', { exact: true })).toHaveCount(0)
+  await protectedRow.getByRole('button', { name: '更多操作' }).click()
+  await expect(page.getByRole('menuitem', { name: '编辑菜单' })).not.toBeVisible()
+  await row.getByRole('button', { name: '查看钓友圈' }).click()
+  const drawer = page.getByRole('dialog', { name: /菜单详情/ })
+  await expect(drawer.getByText('Fishing_posts', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(drawer).not.toBeVisible()
+  const folder = page.getByRole('row').filter({ has: page.getByText('/system', { exact: true }) })
+  await folder.getByRole('button', { name: '展开当前行' }).click()
+  await expect(page.getByRole('row').filter({ hasText: '/system/users' })).toBeVisible()
+  await folder.getByRole('button', { name: '收起当前行' }).click()
+  await expect(page.getByRole('row').filter({ hasText: '/system/users' })).not.toBeVisible()
+  const toolbar = page
+    .locator('.el-switch')
+    .filter({ has: page.getByRole('switch', { name: '显示表格右侧工具栏' }) })
+  await toolbar.click()
+  await page.getByRole('button', { name: '展开搜索条件' }).click()
+  await page.getByPlaceholder('输入菜单名称').fill('钓友管理')
+  await page.getByRole('button', { name: '查询', exact: true }).click()
+  await expect(page.getByRole('row').filter({ hasText: '/system/users' })).toBeVisible()
+  await expect(row).toHaveCount(0)
+  await page.getByRole('button', { name: '重置', exact: true }).click()
+  await expect(row).toBeVisible()
+  await page.getByRole('button', { name: '收起搜索条件' }).click()
+  await toolbar.click()
+  await page
+    .locator('.el-switch')
+    .filter({ has: page.getByRole('switch', { name: '进入专注模式' }) })
+    .click()
+  await expect(page.getByRole('heading', { name: '菜单管理', exact: true })).not.toBeVisible()
+  await expect(row).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('heading', { name: '菜单管理', exact: true })).toBeVisible()
+  await row.getByRole('button', { name: '更多操作' }).click()
+  await page.getByText('编辑菜单', { exact: true }).click()
+  let dialog = page.getByRole('dialog').last()
+  await dialog.getByPlaceholder('填写侧栏显示名称').fill('社区审核')
+  await dialog.getByPlaceholder('填写变更原因，便于追溯').fill('调整内部导航名称')
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(dialog).not.toBeVisible()
+  await expect.poll(() => calls.filter((call) => call.action === 'save_menu').length).toBe(1)
+  await expect(row.getByText('社区审核')).toBeVisible()
+  const tour = page.getByText('知道了', { exact: true }).first()
+  if (await tour.isVisible()) await tour.click()
+  await page.screenshot({ path: '.artifacts/menu-management.png', animations: 'disabled' })
+  await page.setViewportSize({ width: 960, height: 800 })
+  await row.getByRole('button', { name: '更多操作' }).click()
+  await page.getByText('编辑菜单', { exact: true }).click()
+  await expect(page.getByRole('dialog').last()).toBeVisible()
+  await page.screenshot({ path: '.artifacts/menu-edit-compact.png', animations: 'disabled' })
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog').last()).not.toBeVisible()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/#/community/posts')
+  await expect(page.getByRole('heading', { name: '社区审核', exact: true })).toBeVisible()
+
+  await page.goto('/#/system/menus')
+  await row.getByRole('button', { name: '更多操作' }).click()
+  await page.getByText('从侧栏隐藏', { exact: true }).click()
+  dialog = page.getByRole('dialog').last()
+  await expect(dialog.getByText('仅隐藏侧栏入口', { exact: false })).toBeVisible()
+  await dialog.getByPlaceholder('请填写原因').fill('暂时收起导航')
+  await dialog.getByRole('button', { name: '确认', exact: true }).click()
+  await expect(row.getByText('隐藏', { exact: true })).toBeVisible()
+  await expect(page.locator('.layout-sidebar').getByText('社区审核', { exact: true })).toHaveCount(
+    0
+  )
+  await page.goto('/#/community/posts')
+  await expect(page.getByRole('heading', { name: '社区审核', exact: true })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: '菜单管理', exact: true })).toBeVisible()
+  await page.goForward()
+  await expect(page.getByRole('heading', { name: '社区审核', exact: true })).toBeVisible()
+
+  await page.goto('/#/system/menus')
+  await row.getByRole('button', { name: '更多操作' }).click()
+  await page.getByText('编辑菜单', { exact: true }).click()
+  dialog = page.getByRole('dialog').last()
+  await switchControl(page, '允许打开').click({ timeout: 10000 })
+  await dialog.getByPlaceholder('填写变更原因，便于追溯').fill('暂时停用入口')
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(row.getByText('停用', { exact: true })).toBeVisible()
+  await expect(page.getByText('菜单已保存', { exact: true })).toBeVisible()
+  await page.goto('/#/community/posts')
+  await expect(page.getByRole('heading', { name: '社区审核', exact: true })).toHaveCount(0)
+  await expect(page.locator('.exception-page__code')).toHaveText('404')
+  await page.reload()
+  await expect(page.locator('.exception-page__code')).toHaveText('404')
+  expect(failures).toEqual([])
+})
+
+test('platform administrator reorders one complete menu sibling group', async ({ page }) => {
+  page.setDefaultTimeout(12000)
+  const { calls, failures, navigation } = await intercept(page)
+  navigation.ordering = false
+  await openMenuFixture(page, '/#/system/menus')
+  await expect(page.getByRole('row').filter({ hasText: '/overview' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '树形排序' })).toHaveCount(0)
+  navigation.ordering = true
+  await page.reload()
+  await page.getByRole('button', { name: '树形排序' }).click()
+  const dialog = page.getByRole('dialog', { name: '树形排序' })
+  await expect(dialog.getByRole('button', { name: '保存顺序' })).toBeDisabled()
+  await dialog.getByRole('button', { name: '上移钓位管理' }).click()
+  await dialog.getByPlaceholder('填写排序变更原因').fill('合并日常菜单入口排序')
+  await page.screenshot({ path: '.artifacts/fishing-menu-sort-dialog.png', animations: 'disabled' })
+  await dialog.getByRole('button', { name: '保存顺序' }).click()
+  await expect(dialog).not.toBeVisible()
+  expect(calls.find((call) => call.action === 'reorder_menu')).toMatchObject({
+    ids: ['overview', 'spots', 'posts', 'system'],
+    versions: { overview: 1, spots: 1, posts: 1, system: 1 },
+    reason: '合并日常菜单入口排序'
+  })
+  await expect(page.getByRole('row').nth(2)).toContainText('/waters/spots')
+  await page.reload()
+  await expect(page.getByRole('row').nth(2)).toContainText('/waters/spots')
+  expect(failures).toEqual([])
+})
+
+test('menu lifecycle adds a directory and safely moves and removes only custom navigation', async ({
+  page
+}) => {
+  page.setDefaultTimeout(12000)
+  const desktop = { width: 1920, height: 878 }
+  await page.setViewportSize(desktop)
+  const { calls, failures, navigation } = await intercept(page)
+  await openMenuFixture(page, '/#/system/menus')
+  const addMenu = page.getByRole('button', { name: '添加菜单', exact: true })
+  await expect(page.getByRole('row').filter({ hasText: '/overview' })).toBeVisible()
+  await expect(addMenu).toHaveCount(0)
+  navigation.lifecycle = true
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 45000 })
+  await expect(addMenu).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: '所属应用' })).toHaveCount(0)
+  await page.screenshot({
+    path: '.artifacts/fishing-menu-lifecycle-desktop.png',
+    animations: 'disabled'
+  })
+  await page.setViewportSize({ width: 960, height: 800 })
+  await expect(addMenu).toBeInViewport()
+  await page.screenshot({
+    path: '.artifacts/fishing-menu-lifecycle-compact.png',
+    animations: 'disabled'
+  })
+  await page.setViewportSize(desktop)
+  await addMenu.click()
+  let dialog = page.getByRole('dialog', { name: '添加菜单' })
+  await expect(dialog.getByPlaceholder('输入目录名称')).toBeVisible()
+  await page.screenshot({
+    path: '.artifacts/fishing-menu-add-directory.png',
+    animations: 'disabled'
+  })
+  await page.setViewportSize({ width: 960, height: 800 })
+  await expect(dialog.getByRole('button', { name: '保存', exact: true })).toBeInViewport()
+  await page.screenshot({ path: '.artifacts/fishing-menu-add-compact.png', animations: 'disabled' })
+  await page.setViewportSize(desktop)
+  await dialog.getByPlaceholder('输入目录名称').fill('新运营目录')
+  await dialog.getByPlaceholder('输入 2–30 位小写英文字母').fill('operations')
+  await dialog.getByPlaceholder('填写菜单变更原因').fill('验证运营菜单归类')
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(dialog).not.toBeVisible()
+
+  const directory = page.getByRole('row').filter({
+    has: page.getByText('/fishingmenu/operations', { exact: true })
+  })
+  const posts = page.getByRole('row').filter({
+    has: page.getByText('/community/posts', { exact: true })
+  })
+  await expect(directory).toBeVisible()
+  await posts.getByRole('button', { name: '更多操作' }).click()
+  await page.getByRole('menuitem', { name: '移动菜单' }).click()
+  dialog = page.getByRole('dialog', { name: '移动菜单 · 钓友圈' })
+  await expect(dialog.getByText(/页面地址 \/community\/posts 保持不变/)).toBeVisible()
+  await dialog.locator('.el-select:visible').click()
+  await page.getByRole('option', { name: '新运营目录', exact: true }).click()
+  await dialog.getByPlaceholder('填写菜单变更原因').fill('归到新运营目录')
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(dialog).not.toBeVisible()
+  await directory.getByRole('button', { name: '展开当前行' }).click()
+  await expect(posts).toBeVisible()
+
+  await directory.getByRole('button', { name: '更多操作' }).click()
+  await expect(page.getByRole('menuitem', { name: '停用菜单' })).toHaveCount(0)
+  await page.getByRole('menuitem', { name: '删除目录' }).click()
+  await expect(page.getByText(/请先移出：钓友圈/)).toBeVisible()
+  await expect(page.getByRole('dialog', { name: '删除目录' })).toHaveCount(0)
+
+  await page.goto('/#/community/comments', { waitUntil: 'domcontentloaded', timeout: 45000 })
+  await expect(page).toHaveURL(/#\/community\/posts\?tab=comments/)
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 45000 })
+  await expect(page.getByText('结合所在动态核对评论与回复，隐藏或恢复可见内容。')).toBeVisible()
+  await page.goto('/#/system/menus', { waitUntil: 'domcontentloaded', timeout: 45000 })
+  await directory.getByRole('button', { name: '展开当前行' }).click()
+  await posts.getByRole('button', { name: '更多操作' }).click()
+  await page.getByRole('menuitem', { name: '移动菜单' }).click()
+  dialog = page.getByRole('dialog', { name: '移动菜单 · 钓友圈' })
+  await dialog.locator('.el-select:visible').click()
+  await page.getByRole('option', { name: '顶级菜单', exact: true }).click()
+  await dialog.getByPlaceholder('填写菜单变更原因').fill('恢复原目录位置')
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(dialog).not.toBeVisible()
+  await expect(directory.getByRole('button', { name: /当前行/ })).toHaveCount(0)
+
+  await directory.getByRole('button', { name: '更多操作' }).click()
+  await page.getByRole('menuitem', { name: '删除目录' }).click()
+  dialog = page.getByRole('dialog', { name: '删除目录' })
+  await dialog.getByPlaceholder('请填写原因').fill('清理已验证的空目录')
+  await dialog.getByRole('button', { name: '删除', exact: true }).click()
+  await expect(directory).toHaveCount(0)
+  await expect(posts).toBeVisible()
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 45000 })
+  await expect(posts).toBeVisible()
+  await expect(directory).toHaveCount(0)
+  expect(calls.filter((call) => call.action === 'move_menu')).toHaveLength(2)
+  expect(calls.filter((call) => call.action === 'delete_menu')).toHaveLength(1)
+  expect(failures).toEqual([])
+})
+
+test('menu load failure has no hard-coded navigation and recovers to the saved deep link', async ({
+  page
+}) => {
+  const { navigation, events } = await intercept(page)
+  await login(page, email, false, '/#/waters/spots')
+  await expect(page.getByText(sections.spots.description, { exact: true })).toBeVisible()
+  navigation.outage = true
+  await page.reload()
+  await expect(page.getByText('暂时无法打开管理页面', { exact: true })).toBeVisible()
+  await expect(page.locator('.layout-sidebar')).toHaveCount(0)
+  navigation.outage = false
+  await page.getByRole('button', { name: '重新打开页面' }).click()
+  await expect(page).toHaveURL(/#\/waters\/spots$/)
+  await expect(page.getByText(sections.spots.description, { exact: true })).toBeVisible()
+  expect(events.filter((event) => event.endsWith('/token'))).toHaveLength(1)
+})
+
+test('downgrade removes already registered admin menu and later logout clears navigation', async ({
+  page
+}) => {
+  const { navigation, calls, failures } = await intercept(page)
+  await login(page)
+  await expect(page.getByText('社区概况', { exact: true })).toBeVisible()
+  await page.goto('/#/system/menus')
+  await expect(page.getByRole('heading', { name: '菜单管理', exact: true })).toBeVisible()
+  navigation.role = 'moderator'
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(page.getByText('社区概况', { exact: true })).toBeVisible()
+  await page.goto('/#/system/menus')
+  await expect(page.getByRole('button', { name: /编辑钓友圈/ })).toHaveCount(0)
+  await expect(page.locator('.exception-page__code')).toHaveText('404')
+  expect(calls.some((call) => call.action === 'save_menu')).toBe(false)
+  await page.goto('/#/system/security')
+  await expect(page.getByRole('button', { name: '退出登录' })).toBeVisible()
+  await page.getByRole('button', { name: '退出登录' }).click()
+  await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible()
+  await page.goto('/#/system/menus')
+  await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible()
   expect(failures).toEqual([])
 })

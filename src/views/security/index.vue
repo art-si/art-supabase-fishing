@@ -80,17 +80,15 @@
   </div>
 </template>
 <script setup lang="ts">
+  import { storeToRefs } from 'pinia'
+  import { useFishingUserStore } from '@fishing/store/modules/fishing-user'
   import type { FormItem } from '@/components/core/forms/art-form/index.vue'
-  import {
-    identity,
-    staff,
-    pendingMail,
-    requestBinding,
-    verifyBinding,
-    restore
-  } from '@fishing/api/account'
-  import { logout } from '@fishing/router'
+
   import { feedback } from '@fishing/api/client'
+  const userStore = useFishingUserStore()
+  const { identity, staff, pendingMail } = storeToRefs(userStore)
+  const { requestBinding, verifyBinding, restore, logout } = userStore
+
   defineProps<{ embedded?: boolean }>()
   const form = ref({ email: pendingMail.value, code: '' }),
     message = ref(''),

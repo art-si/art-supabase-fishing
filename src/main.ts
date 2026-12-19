@@ -2,10 +2,13 @@ import App from '@/App.vue'
 import { bootstrapRuntime } from '@/bootstrap-runtime'
 import { createWebsiteConfigDefaults } from '@/config/website-config-defaults'
 import { useWebsiteConfig } from '@/hooks/core/useWebsiteConfig'
-import { initRouter, logout } from './router'
-import { avatarUrl, finishLink, staff, staffRole } from './api/account'
-import logo from './logo.png'
-import favicon from './favicon.png'
+import { initRouter } from './router'
+import { finishLink } from './api/account'
+import { useFishingUserStore } from './store/modules/fishing-user'
+import logo from '@fishing/assets/images/logo.png'
+import favicon from '@fishing/assets/images/favicon.png'
+import '@fishing/assets/styles/fishing-appearance.css'
+import { installCompactAppearance } from './utils/compact-appearance'
 const { setWebsiteConfig } = useWebsiteConfig()
 setWebsiteConfig({
   ...createWebsiteConfigDefaults(),
@@ -29,37 +32,63 @@ setWebsiteConfig({
 })
 async function start() {
   await finishLink()
-  bootstrapRuntime({
+  const app = bootstrapRuntime({
     rootComponent: App,
     installRouter: initRouter,
     manageSupabaseSession: false,
     authContext: {
       hasAuth: (code) => {
+        const { staff } = useFishingUserStore()
         const [key, action] = code.split(':')
+        if (code === 'menus:Sort')
+          return staff?.canManageConfiguration === true && staff.menuOrdering
+        if (key === 'roles')
+          return action === 'View'
+            ? staff?.owner === true
+            : action === 'Assign' && staff?.canManageConfiguration === true
+        if (key === 'menus' && ['Add', 'Move', 'Delete'].includes(action))
+          return staff?.canManageConfiguration === true && staff.menuLifecycle
+        if (key === 'menus')
+          return (
+            staff?.canManageConfiguration === true &&
+            ['Manage', 'Edit', 'Visibility', 'Status'].includes(action)
+          )
+        if (key === 'dictionaries')
+          return (
+            staff?.canManageConfiguration === true &&
+            (['Manage', 'Create', 'Edit', 'Status'].includes(action) ||
+              (staff.dictionaryManagement &&
+                ['Delete', 'TypeCreate', 'TypeEdit', 'TypeDelete'].includes(action)))
+          )
         return (
-          !!staff.value?.pages.includes(key) &&
+          !!staff?.pages.includes(key) &&
           (action === 'View' ||
             (action === 'Manage' &&
-              (staff.value.owner ||
+              (staff.owner ||
                 !['official', 'leads', 'settings', 'users', 'history'].includes(key))))
         )
       },
-      hasRole: (role) =>
-        role === 'owner' ? staff.value?.owner === true : role === 'moderator' && !!staff.value,
+      hasRole: (role) => {
+        const { staff } = useFishingUserStore()
+        return role === 'owner' ? staff?.owner === true : role === 'moderator' && !!staff
+      },
       account: {
-        user: () =>
-          staff.value
+        user: () => {
+          const { staff, avatarUrl, staffRole } = useFishingUserStore()
+          return staff
             ? {
-                id: staff.value.id,
-                name: staff.value.name,
+                id: staff.id,
+                name: staff.name,
                 // Pro uses this field as the external menu's secondary line only.
-                email: [staffRole(), staff.value.email].filter(Boolean).join(' · '),
-                avatar: avatarUrl.value
+                email: [staffRole, staff.email].filter(Boolean).join(' · '),
+                avatar: avatarUrl
               }
-            : undefined,
-        logout
+            : undefined
+        },
+        logout: () => useFishingUserStore().logout()
       }
     }
   })
+  app.onUnmount(installCompactAppearance())
 }
 void start()

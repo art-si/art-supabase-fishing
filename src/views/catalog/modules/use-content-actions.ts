@@ -1,10 +1,11 @@
+import { storeToRefs } from 'pinia'
+import { useFishingUserStore } from '@fishing/store/modules/fishing-user'
 import { ElMessage } from 'element-plus'
 import { useArtFeedback } from '@/hooks/core/useArtFeedback'
 import { useAuth } from '@/hooks/core/useAuth'
 import type { ButtonMoreItem } from '@/components/core/forms/art-button-more/index.vue'
 import type { Row } from '@fishing/api/catalog'
 import { authorDraft } from '@fishing/api/author'
-import { staff } from '@fishing/api/account'
 import { feedback, rpc } from '@fishing/api/client'
 import { useFishingLocation } from '@fishing/api/places'
 import { sectionTarget, decisions } from '@fishing/domain/catalog'
@@ -15,6 +16,7 @@ export function useContentActions(
   process: (row: Row) => void,
   refresh: () => void
 ) {
+  const { staff } = storeToRefs(useFishingUserStore())
   const { hasAuth } = useAuth()
   const { confirmAction } = useArtFeedback()
   const router = useRouter()
@@ -26,14 +28,8 @@ export function useContentActions(
   function actions(row: Row) {
     const list: ButtonMoreItem[] = []
     const own = row.own || row.id === staff.value?.id
-    function add(
-      key: string,
-      label: string,
-      icon: string,
-      auth = section + ':View',
-      disabled = false
-    ) {
-      list.push({ key, label, icon, auth, disabled })
+    function add(key: string, label: string, icon: string, auth = section + ':View') {
+      list.push({ key, label, icon, auth })
     }
     const published = row.state === 'published'
     if (staff.value?.owner && published && own && (section === 'spots' || section === 'posts'))

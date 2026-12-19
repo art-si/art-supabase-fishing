@@ -60,17 +60,20 @@
   </ArtDialog>
 </template>
 <script setup lang="ts">
+  import { storeToRefs } from 'pinia'
+  import { useFishingUserStore } from '@fishing/store/modules/fishing-user'
   import { ElMessage } from 'element-plus'
   import type { ArtDialogExpose } from '@/components/core/dialogs/art-dialog/types'
   import type { FormItem } from '@/components/core/forms/art-form/index.vue'
   import { useDictionaryOptions } from '@/hooks/core/useDictionaryOptions'
   import { feedback, FishingError, isObject, rpc, fishing, str } from '@fishing/api/client'
   import { chinaTime, type AuthorDraft } from '@fishing/api/author'
-  import { staff } from '@fishing/api/account'
   import { checkBan, type Place, type Point } from '@fishing/api/places'
   import type { Row } from '@fishing/api/catalog'
   import PlacePicker from './place-picker.vue'
   import MediaPicker from './media-picker.vue'
+  const { staff } = storeToRefs(useFishingUserStore())
+
   const { origin } = defineProps<{ origin?: Point }>()
   const emit = defineEmits<{ saved: [section: string] }>()
   const dialog = ref<ArtDialogExpose>(),

@@ -12,14 +12,12 @@ export interface Place extends Point {
   address: string
   offset?: number
 }
-export const asOrigin = ({ longitude, latitude }: Point) => ({ longitude, latitude, crs: 'GCJ-02' })
-
 export function useFishingLocation() {
   const { getCurrentLocation } = useAmapGeolocation()
   return async () => {
     configureMap()
     const { longitude, latitude } = await getCurrentLocation()
-    return asOrigin({ longitude, latitude })
+    return { longitude, latitude, crs: 'GCJ-02' }
   }
 }
 

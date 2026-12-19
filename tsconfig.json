@@ -5,6 +5,7 @@
     "paths": {
       "@fishing/*": ["src/*"],
       "@/router": ["src/router/index.ts"],
+      "@/api/data-center": ["src/api/pro-dictionary-source.ts"],
       "@/router/index": ["src/router/index.ts"],
       "@/*": ["node_modules/art-supabase-pro/src/*"],
       "@views/*": ["node_modules/art-supabase-pro/src/views/*"],

@@ -70,6 +70,10 @@ export default defineConfig(async ({ mode, command }) => {
           find: /^@\/router(?:\/index)?$/,
           replacement: path.join(applicationRoot, 'src/router/index.ts')
         },
+        {
+          find: /^@\/api\/data-center$/,
+          replacement: path.join(applicationRoot, 'src/api/pro-dictionary-source.ts')
+        },
         ...Object.entries(config.resolve.alias as Record<string, string>).map(
           ([find, replacement]) => ({ find, replacement })
         )

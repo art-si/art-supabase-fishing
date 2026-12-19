@@ -36,19 +36,32 @@
   </div>
 </template>
 <script setup lang="tsx">
+  import { storeToRefs } from 'pinia'
+  import { useFishingUserStore } from '@fishing/store/modules/fishing-user'
   import BusinessTableRowActions from '@/components/business/business-table-row-actions/index.vue'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import type { BusinessWorkspaceMetric } from '@/components/business/business-workspace-header/index.vue'
   import type { ColumnOption } from '@/types'
+  import { useMenuStore } from '@/store/modules/menu'
   import { overview, type Stats } from '@fishing/api/catalog'
   import { feedback } from '@fishing/api/client'
   import { sections, sectionTarget } from '@fishing/domain/catalog'
-  import { staff, staffRole } from '@fishing/api/account'
+  const userStore = useFishingUserStore()
+  const { staff, staffRole } = storeToRefs(userStore)
+
   const router = useRouter(),
     stats = ref<Record<string, Stats>>({}),
     loading = ref(false),
     error = ref('')
+  const menuStore = useMenuStore()
+  function canOpen(id: string) {
+    if (!staff.value?.pages.includes(id)) return false
+    const { path } = sectionTarget(id)
+    return menuStore.menuList.some(
+      (row) => row.path === path || row.children?.some((child) => child.path === path)
+    )
+  }
   const queues = [
     ['reports', '待处理举报', 'danger'],
     ['posts', '待审动态', 'primary'],
@@ -60,7 +73,7 @@
     error.value
       ? []
       : queues
-          .filter(([id]) => staff.value?.pages.includes(id))
+          .filter(([id]) => canOpen(id))
           .map(([key, label, tone]) => ({
             key,
             label,
@@ -73,13 +86,12 @@
           }))
   )
   function openQueue({ key }: BusinessWorkspaceMetric) {
-    if (key && staff.value?.pages.includes(key))
-      void router.push(sectionTarget(key, { state: 'pending' }))
+    if (key && canOpen(key)) void router.push(sectionTarget(key, { state: 'pending' }))
   }
-  const who = computed(() => [staff.value?.name, staffRole()].join(' · '))
+  const who = computed(() => [staff.value?.name, staffRole.value].join(' · '))
   const rows = computed(() =>
     Object.keys(sections)
-      .filter((key) => staff.value?.pages.includes(key) && !['history', 'settings'].includes(key))
+      .filter((key) => canOpen(key) && key !== 'history')
       .map((id) => ({
         id,
         name: sections[id].title,
@@ -124,7 +136,11 @@
     loading.value = true
     error.value = ''
     try {
-      stats.value = await overview()
+      const accountId = staff.value?.id
+      const result = await overview()
+      if (!accountId || staff.value?.id !== accountId) return
+      stats.value = result.stats
+      userStore.updateCommentStatus(accountId, result.comments)
     } catch (e) {
       error.value = feedback(e)
     } finally {

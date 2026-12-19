@@ -1,0 +1,150 @@
+import type { ConsoleMenu } from '../../src/domain/navigation'
+
+const seeds: [
+  id: string,
+  parentId: string | null,
+  name: string,
+  path: string,
+  component: ConsoleMenu['component'],
+  section: string | null,
+  scope: ConsoleMenu['scope'],
+  title: string,
+  icon: string,
+  sort: number,
+  locked: boolean
+][] = [
+  [
+    'overview',
+    null,
+    'Overview',
+    '/overview',
+    '/fishing/overview',
+    null,
+    'staff',
+    '工作台',
+    'ri:dashboard-line',
+    10,
+    true
+  ],
+  [
+    'posts',
+    null,
+    'Fishing_posts',
+    '/community/posts',
+    '/fishing/catalog',
+    'posts',
+    'staff',
+    '钓友圈',
+    'ri:chat-1-line',
+    20,
+    false
+  ],
+  [
+    'spots',
+    null,
+    'Fishing_spots',
+    '/waters/spots',
+    '/fishing/catalog',
+    'spots',
+    'staff',
+    '钓位管理',
+    'ri:map-pin-line',
+    30,
+    false
+  ],
+  [
+    'system',
+    null,
+    'Group_system',
+    '/system',
+    '/index/index',
+    null,
+    'staff',
+    '管理与安全',
+    'ri:settings-3-line',
+    40,
+    true
+  ],
+  [
+    'users',
+    'system',
+    'Fishing_users',
+    '/system/users',
+    '/fishing/catalog',
+    'users',
+    'owner',
+    '钓友管理',
+    'ri:group-line',
+    10,
+    false
+  ],
+  [
+    'history',
+    'system',
+    'Fishing_history',
+    '/system/history',
+    '/fishing/catalog',
+    'history',
+    'staff',
+    '操作记录',
+    'ri:history-line',
+    20,
+    false
+  ],
+  [
+    'dictionaries',
+    'system',
+    'FishingDictionaries',
+    '/system/dictionaries',
+    '/fishing/dictionaries',
+    'dictionaries',
+    'owner',
+    '业务字典',
+    'ri:book-2-line',
+    30,
+    false
+  ],
+  [
+    'security',
+    'system',
+    'Security',
+    '/system/security',
+    '/fishing/security',
+    'security',
+    'moderator',
+    '账号与安全',
+    'ri:shield-check-line',
+    40,
+    true
+  ],
+  [
+    'menus',
+    'system',
+    'FishingMenus',
+    '/system/menus',
+    '/fishing/menu',
+    'menus',
+    'owner',
+    '菜单管理',
+    'ri:route-line',
+    50,
+    true
+  ]
+]
+export const initialMenus = (): ConsoleMenu[] =>
+  seeds.map(([id, parentId, name, path, component, section, scope, title, icon, sort, locked]) => ({
+    id,
+    parentId,
+    name,
+    path,
+    component,
+    section,
+    scope,
+    title,
+    icon,
+    sort,
+    protected: locked,
+    enabled: true,
+    hidden: false,
+    version: 1
+  }))

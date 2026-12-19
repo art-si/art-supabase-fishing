@@ -61,6 +61,8 @@ export function distanceLabel(m?: number) {
 }
 export function waterDetails(data: Record<string, unknown>) {
   const f = publicFacts(data)
+  const separateLabels = new Set(namesFor('fishSpecies', f.species).split('、'))
+  separateLabels.add(dictionaryLabel('spotFee', f.fee))
   return Object.fromEntries(
     Object.entries({
       水域: f.water,
@@ -73,11 +75,7 @@ export function waterDetails(data: Record<string, unknown>) {
             : '',
       记录状态: f.recorded !== f.status ? f.recorded : '',
       钓位标签: waterTags(f)
-        .filter(
-          (t) =>
-            !namesFor('fishSpecies', f.species).split('、').includes(t) &&
-            t !== dictionaryLabel('spotFee', f.fee)
-        )
+        .filter((tag) => !separateLabels.has(tag))
         .join('、'),
       人气排名: f.rank ? '第 ' + f.rank + ' 名' : '未上榜',
       距我: f.distance === undefined ? '' : distanceLabel(f.distance),

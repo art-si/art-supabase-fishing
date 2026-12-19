@@ -106,10 +106,11 @@
   </ArtDrawer>
 </template>
 <script setup lang="ts">
+  import { storeToRefs } from 'pinia'
+  import { useFishingUserStore } from '@fishing/store/modules/fishing-user'
   import type { ArtDrawerExpose } from '@/components/core/drawers/art-drawer/types'
   import type { FormItem } from '@/components/core/forms/art-form/index.vue'
   import { ElMessage } from 'element-plus'
-  import { staff } from '@fishing/api/account'
   import { feedback, FishingError } from '@fishing/api/client'
   import type { Point } from '@fishing/api/places'
   import { review, releaseReview, submitReview, type Review } from '@fishing/api/catalog'
@@ -118,6 +119,8 @@
   import { dictionaryLabel } from '@fishing/api/dictionaries'
   import { decisions, sections, sectionTarget, tone } from '@fishing/domain/catalog'
   import ContentEvidence from './content-evidence.vue'
+  const { staff } = storeToRefs(useFishingUserStore())
+
   const { section, origin } = defineProps<{ section: string; origin?: Point }>()
   const emit = defineEmits<{ saved: [] }>()
   const router = useRouter(),
@@ -240,7 +243,7 @@
     const batch = version
     loading.value = true
     try {
-      const result = await review(section, id, origin)
+      const result = await review(section, id, origin, staff.value?.id)
       if (batch !== version) return releaseReview(result)
       detail.value = result
       mediaFailed.value = [...result.content.media, ...(result.original?.media || [])].some(
