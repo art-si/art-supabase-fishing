@@ -60,25 +60,32 @@
     { label: '标记已处理', value: 'actioned' },
     { label: '不采取措施', value: 'dismissed' }
   ]
-  const fields: FormItem[] = [
+  const busy = ref(false)
+  const stale = ref(false)
+  const locked = computed(() => busy.value || stale.value)
+  const fields = computed<FormItem[]>(() => [
     {
       key: 'decision',
       label: '处理结果',
       type: 'select',
       formItemProps: requiredText('请选择处理结果'),
-      props: { placeholder: '请选择处理结果', options: actions }
+      props: { placeholder: '请选择处理结果', options: actions, disabled: locked.value }
     },
     {
       key: 'reason',
       label: '处理说明',
       type: 'textarea',
       formItemProps: requiredText('请填写处理说明'),
-      props: { placeholder: '填写核实情况或处理依据', rows: 4, maxlength: 500, showWordLimit: true }
+      props: {
+        placeholder: '填写核实情况或处理依据',
+        rows: 4,
+        maxlength: 500,
+        showWordLimit: true,
+        disabled: locked.value
+      }
     }
-  ]
+  ])
   const form = ref<{ decision: CaseDecision | ''; reason: string }>({ decision: '', reason: '' })
-  const busy = ref(false)
-  const stale = ref(false)
   const error = ref('')
   let requestId = ''
   const canDecide = (row: WaterCase) =>
@@ -87,8 +94,7 @@
     () =>
       !!selected.value &&
       canDecide(selected.value) &&
-      !busy.value &&
-      !stale.value &&
+      !locked.value &&
       !!form.value.decision &&
       !!form.value.reason.trim()
   )
@@ -96,10 +102,12 @@
     form,
     () => {
       requestId = ''
+      if (!stale.value) error.value = ''
     },
     { deep: true }
   )
   function open(row: WaterCase) {
+    if (busy.value) return
     selected.value = row
     error.value = ''
     stale.value = false
@@ -138,7 +146,9 @@
         e instanceof FishingError &&
         ['REVIEW_CONFLICT', 'NOT_FOUND', 'INVALID_TRANSITION', 'FORBIDDEN'].includes(e.code)
       if (stale.value) emit('changed')
-      error.value = feedback(e)
+      error.value = stale.value
+        ? `${feedback(e)} 请关闭详情，在刷新后的列表中核对处理状态。`
+        : feedback(e)
       return false
     } finally {
       busy.value = false

@@ -26,9 +26,9 @@
       v-if="selectionActions.length"
       ref="batchDialog"
       section="water"
-      @changed="afterBatch"
+      @changed="refreshCases"
     />
-    <WaterCaseDrawer ref="caseDrawer" @changed="workspace?.table?.refreshData()" />
+    <WaterCaseDrawer ref="caseDrawer" @changed="refreshCases" />
   </ManagementWorkspace>
 </template>
 
@@ -51,7 +51,7 @@
   const { hasAuth } = useAuth()
   const workspace = ref<InstanceType<typeof ManagementWorkspace>>()
   const { batchDialog, selectionColumns, selectionActions } = useBatchActions<WaterCase>('water')
-  function afterBatch() {
+  function refreshCases() {
     workspace.value?.table?.clearSelection()
     void workspace.value?.table?.refreshData()
   }
